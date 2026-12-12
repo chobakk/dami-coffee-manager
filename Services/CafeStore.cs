@@ -364,8 +364,13 @@ public class CafeStore
     /// <summary>Wipe the sample history (orders, expenses, shifts…) but keep the menu, stock, staff and customers.</summary>
     public void StartFresh() => Commit(db =>
     {
+#if WIN7
+        db.Orders.RemoveRange(db.Orders); db.StockMoves.RemoveRange(db.StockMoves); db.TimeEntries.RemoveRange(db.TimeEntries); db.Shifts.RemoveRange(db.Shifts);
+        db.Expenses.RemoveRange(db.Expenses); db.Reservations.RemoveRange(db.Reservations);
+#else
         db.Orders.ExecuteDelete(); db.StockMoves.ExecuteDelete(); db.TimeEntries.ExecuteDelete(); db.Shifts.ExecuteDelete();
         db.Expenses.ExecuteDelete(); db.Reservations.ExecuteDelete();
+#endif
         Orders.Clear(); StockMoves.Clear(); TimeEntries.Clear(); Shifts.Clear(); Expenses.Clear(); Reservations.Clear();
         foreach (var c in Customers) { c.Points = 0; c.TotalSpent = 0; c.Visits = 0; c.Balance = 0; db.Update(c); }
         Settings.NextNumber = 1; db.Update(Settings);

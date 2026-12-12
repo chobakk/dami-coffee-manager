@@ -259,7 +259,13 @@
         public List<OrderLine> Lines = []; public Discount? Discount; public int PointsRedeemed; public string Note = ""; public string Address = "";
     }
 
+#if WIN7
+    [Parameter]
+#endif
     [SupplyParameterFromQuery(Name = "order")] public string? OrderParam { get; set; }
+#if WIN7
+    [Parameter]
+#endif
     [SupplyParameterFromQuery(Name = "table")] public string? TableParam { get; set; }
 
     Draft d = new();

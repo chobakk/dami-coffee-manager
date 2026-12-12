@@ -38,7 +38,11 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
     string Repo => cfg["Update:Repo"] ?? "chobakk/dami-coffee-manager";
     string ApiBase => (cfg["Update:Api"] ?? "https://api.github.com").TrimEnd('/');
     string? Token => cfg["Update:Token"];
+#if WIN7
+    static string AssetName => "DamiCafe-win7.exe";
+#else
     static string AssetName => OperatingSystem.IsWindows() ? "DamiCafe.exe" : "DamiCafe-linux-x64";
+#endif
 
     public ReleaseInfo? Latest { get; private set; }
     public DateTime? LastCheck { get; private set; }
@@ -61,7 +65,12 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
 
     HttpClient Client()
     {
+#if WIN7
+        // Windows 7 has TLS 1.2 switched off by default; GitHub needs it
+        var h = new HttpClient(new SocketsHttpHandler { SslOptions = { EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 } }) { Timeout = TimeSpan.FromMinutes(10) };
+#else
         var h = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+#endif
         h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("DamiCafe-Updater", Current.ToString()));
         if (!string.IsNullOrWhiteSpace(Token)) h.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         return h;
@@ -130,7 +139,9 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
                 }
                 if (total > 0 && done != total) throw new Exception("دانلود ناقص ماند");
             }
+#if !WIN7
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(newFile, File.GetUnixFileMode(exe));
+#endif
             Progress = 100;
 
             // 2. back up the database (a consistent copy, even while it is in use)

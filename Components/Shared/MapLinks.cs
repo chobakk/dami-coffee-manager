@@ -30,6 +30,14 @@ public static partial class MapLinks
         return lat is >= -90 and <= 90 && lng is >= -180 and <= 180 ? (lat, lng) : null;
     }
 
-    [GeneratedRegex(@"latitude=(-?\d+(?:\.\d+)?)&longitude=(-?\d+(?:\.\d+)?)")] private static partial Regex Balad();
-    [GeneratedRegex(@"(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})")] private static partial Regex Pair();
+    const string BaladRx = @"latitude=(-?\d+(?:\.\d+)?)&longitude=(-?\d+(?:\.\d+)?)";
+    const string PairRx = @"(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})";
+#if WIN7
+    static readonly Regex BaladR = new(BaladRx), PairR = new(PairRx);
+    static Regex Balad() => BaladR;
+    static Regex Pair() => PairR;
+#else
+    [GeneratedRegex(BaladRx)] private static partial Regex Balad();
+    [GeneratedRegex(PairRx)] private static partial Regex Pair();
+#endif
 }

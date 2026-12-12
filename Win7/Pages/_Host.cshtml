@@ -1,0 +1,23 @@
+@page "/"
+@namespace CafeDami.Pages
+@addTagHelper *, Microsoft.AspNetCore.Mvc.TagHelpers
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2b1a12" />
+    <base href="~/" />
+    <title>دمی | مدیریت کافه</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="stylesheet" href="lib/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="app.css" />
+    <component type="typeof(Microsoft.AspNetCore.Components.Web.HeadOutlet)" render-mode="Server" />
+</head>
+<body>
+    <component type="typeof(CafeDami.Components.Routes)" render-mode="Server" />
+    <script src="lib/leaflet/leaflet.js"></script>
+    <script src="cafe.js"></script>
+    <script src="_framework/blazor.server.js"></script>
+</body>
+</html>

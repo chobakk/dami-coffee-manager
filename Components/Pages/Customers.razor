@@ -71,7 +71,7 @@
         @if (sc != null)
         {
             var t = Calc.TierOf(sc);
-            var next = Calc.Tiers.Reverse().FirstOrDefault(x => x.Min > sc.TotalSpent);
+            var next = Enumerable.Reverse(Calc.Tiers).FirstOrDefault(x => x.Min > sc.TotalSpent);
             var orders = S.Orders.Where(o => o.CustomerId == sc.Id && o.Status == OrderStatus.Paid).OrderByDescending(o => o.PaidAt).ToList();
             var fav = orders.SelectMany(o => o.Lines).GroupBy(l => l.Name).OrderByDescending(g => g.Sum(l => l.Qty)).Take(3).Select(g => g.Key).ToList();
             <div class="grid gap-3 sm:grid-cols-4">

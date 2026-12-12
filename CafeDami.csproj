@@ -7,7 +7,7 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <AssemblyName>CafeDami</AssemblyName>
     <RootNamespace>CafeDami</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);out/**;Desktop/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);out/**;Desktop/**;Win7/**</DefaultItemExcludes>
     <Product>Dami Café Manager</Product>
     <ApplicationIcon>dami.ico</ApplicationIcon>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

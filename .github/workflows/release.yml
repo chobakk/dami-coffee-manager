@@ -27,12 +27,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
-      - name: Build Windows and Linux single-file programs
+      - name: Build Windows (10/11 and 7) and Linux single-file programs
         run: |
           VERSION="${TAG#v}"
           ./build.sh "$VERSION" win-x64
           ./build.sh "$VERSION" linux-x64
+          ./build-win7.sh "$VERSION"
           mkdir -p dist
+          cp out/win7-x64/DamiCafe-win7.exe dist/DamiCafe-win7.exe
           cp out/win-x64/DamiCafe.exe dist/DamiCafe.exe
           cp out/linux-x64/DamiCafe-linux-x64 dist/DamiCafe-linux-x64
           ls -la dist

@@ -70,20 +70,34 @@ public static class CafeHost
         builder.Services.AddHostedService<UpdateCheckLoop>();
         builder.Services.AddScoped<Session>();
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(3));
+#if WIN7
+        builder.Services.AddRazorPages();
+        builder.Services.AddServerSideBlazor();
+#else
         builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+#endif
         extra?.Invoke(builder.Services);
 
         var app = builder.Build();
         Updater.CleanUp();
         app.Services.GetRequiredService<CafeStore>(); // open (or wait for first-run setup of) the database
 
+#if !WIN7
         if (!app.Environment.IsDevelopment()) app.UseExceptionHandler("/Error", createScopeForErrors: true);
         app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+#endif
         var embedded = new EmbeddedWeb();
         if (embedded.HasFiles) app.UseStaticFiles(new StaticFileOptions { FileProvider = embedded }); // single-file release
+#if WIN7
+        if (!embedded.HasFiles) app.UseStaticFiles();
+        app.UseRouting();
+        app.MapBlazorHub();
+        app.MapFallbackToPage("/_Host");
+#else
         app.UseAntiforgery();
         if (!embedded.HasFiles) app.MapStaticAssets();
         app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+#endif
         return app;
     }
 

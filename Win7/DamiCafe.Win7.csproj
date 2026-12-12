@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- Windows 7 edition: the same app on .NET 6 (the last .NET that runs on Windows 7) with a WPF + WebView2 window.
+       build-win7.sh copies the shared sources next to this file before building; WIN7 marks the few differences. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net6.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+    <DefineConstants>$(DefineConstants);WIN7</DefineConstants>
+    <AssemblyName>DamiCafe</AssemblyName>
+    <RootNamespace>CafeDami</RootNamespace>
+    <StartupObject>CafeDami.Desktop.Program</StartupObject>
+    <ApplicationIcon>dami.ico</ApplicationIcon>
+    <Product>Dami Café Manager (Windows 7)</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+    <NoWarn>$(NoWarn);NETSDK1138;CS8981</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="6.0.*" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.1518.46" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="6.0.*" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <Resource Include="dami.ico" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(EmbedWeb)' != ''">
+    <EmbeddedResource Include="$(EmbedWeb)/**/*" Exclude="$(EmbedWeb)/**/*.br;$(EmbedWeb)/**/*.gz" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
