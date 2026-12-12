@@ -14,9 +14,45 @@ public static class Program
     /// <summary>Where the app keeps browser-engine cache and crash notes (not next to the exe).</summary>
     public static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dami");
 
+#if WIN7
+    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module, string name);
+
+    /// <summary>
+    /// .NET needs Windows 7's KB3063858 (AddDllDirectory) and only gets it after a restart. If it is missing,
+    /// apply the copy that the setup left in redist\ (elevated) instead of crashing, then ask for a restart.
+    /// </summary>
+    static bool Windows7Ready()
+    {
+        if (GetProcAddress(GetModuleHandle("kernel32.dll"), "AddDllDirectory") != IntPtr.Zero) return true;
+        var fix = Path.Combine(AppContext.BaseDirectory, "redist", "fix-win7.cmd");
+        var rtl = MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
+        if (!File.Exists(fix))
+        {
+            MessageBox.Show("ویندوز ۷ این کامپیوتر به‌روزرسانی KB3063858 را لازم دارد. دمی را با DamiSetup-win7.exe نصب کنید.", "دمی", MessageBoxButton.OK, MessageBoxImage.Warning, MessageBoxResult.OK, rtl);
+            return false;
+        }
+        var ok = MessageBox.Show("ویندوز ۷ این کامپیوتر یک اصلاحیه کوچک لازم دارد (فقط یک بار).\n\nاگر قبلاً نصب شده، فقط کامپیوتر را ری‌استارت کنید.\nبرای نصب الان «Yes» را بزنید و اجازه دهید.",
+            "دمی", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.Yes, rtl);
+        if (ok != MessageBoxResult.Yes) return false;
+        try
+        {
+            var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c \"{fix}\"")
+                { UseShellExecute = true, Verb = "runas", WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden });
+            p?.WaitForExit();
+            MessageBox.Show("انجام شد. حالا کامپیوتر را ری‌استارت کنید و دمی را دوباره باز کنید.", "دمی", MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.OK, rtl);
+        }
+        catch { /* the person said no to the admin prompt */ }
+        return false;
+    }
+#endif
+
     [STAThread]
     public static int Main(string[] args)
     {
+#if WIN7
+        if (!Windows7Ready()) return 0;
+#endif
         CafeHost.IsDesktop = true;
         var a = CafeHost.Prepare(args);       // finish an update / wait for the previous version
         if (a == null) return 0;

@@ -41,9 +41,11 @@ Name: "{app}"; Permissions: users-modify
 Source: "..\out\setup\DamiCafe-win7.exe"; DestDir: "{app}"; DestName: "DamiCafe.exe"; Flags: ignoreversion
 ; the Windows C runtime next to the program, so Dami starts even if Windows 7 never got it (api-ms-win-crt-*.dll)
 Source: "prereqs\ucrt\*.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "prereqs\Windows6.1-KB2999226-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall
+; Windows 7 fixes stay in {app}\redist so Dami can apply them itself later if needed
+Source: "prereqs\Windows6.1-KB2999226-x64.msu"; DestDir: "{app}\redist"; Flags: ignoreversion
+Source: "fix-win7.cmd"; DestDir: "{app}\redist"; Flags: ignoreversion
 Source: "prereqs\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "prereqs\Windows6.1-KB3063858-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall
+Source: "prereqs\Windows6.1-KB3063858-x64.msu"; DestDir: "{app}\redist"; Flags: ignoreversion
 ; the browser engine for the window: Microsoft WebView2 109 (last for Windows 7) as a private copy, no Edge install
 Source: "prereqs\WebView2\*"; DestDir: "{app}\WebView2"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -78,15 +80,28 @@ begin
   else Log(what + ' could not start: ' + SysErrorMessage(code));
 end;
 
+function GetModuleHandle(name: String): THandle; external 'GetModuleHandleW@kernel32.dll stdcall';
+function GetProcAddress(module: THandle; name: AnsiString): THandle; external 'GetProcAddress@kernel32.dll stdcall';
+
+{ KB2533623/KB3063858 add AddDllDirectory to Windows 7; .NET cannot start without it }
+function HasDllDirectoryFix(): Boolean;
+begin
+  Result := GetProcAddress(GetModuleHandle('kernel32.dll'), 'AddDllDirectory') <> 0;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
+var hadFix: Boolean;
 begin
   if CurStep = ssPostInstall then
   begin
     if (GetWindowsVersion shr 16) = $0601 then
-      RunStep('Universal C Runtime (KB2999226)', ExpandConstant('{sys}\wusa.exe'), '"' + ExpandConstant('{tmp}\Windows6.1-KB2999226-x64.msu') + '" /quiet /norestart');
+    begin
+      hadFix := HasDllDirectoryFix();
+      Log('AddDllDirectory before: ' + IntToStr(Ord(hadFix)));
+      RunStep('Windows 7 updates (KB2999226, KB3063858)', ExpandConstant('{cmd}'), '/c "' + ExpandConstant('{app}\redist\fix-win7.cmd') + '"');
+      if not hadFix then Restart := True;   { the fix only takes effect after a restart }
+    end;
     if not HasVcRuntime() then
       RunStep('Visual C++ runtime', ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart');
-    if (GetWindowsVersion shr 16) = $0601 then   { Windows 7 only; already installed returns a harmless code }
-      RunStep('Windows update KB3063858', ExpandConstant('{sys}\wusa.exe'), '"' + ExpandConstant('{tmp}\Windows6.1-KB3063858-x64.msu') + '" /quiet /norestart');
   end;
 end;
