@@ -35,6 +35,22 @@ public sealed class MainWindow : Window
             Directory.CreateDirectory(Program.DataDir);
             e.UserDataFolder = Path.Combine(Program.DataDir, "WebView2");
         };
+        // feel like a normal Windows app: no browser right-click menu, devtools, zoom, status bar or Ctrl+F/print/refresh keys
+        view.BlazorWebViewInitialized += (_, e) =>
+        {
+            var st = e.WebView.CoreWebView2.Settings;
+#if !DEBUG
+            st.AreDefaultContextMenusEnabled = false;
+            st.AreDevToolsEnabled = false;
+            st.AreBrowserAcceleratorKeysEnabled = false;
+#endif
+            st.IsZoomControlEnabled = false;
+            st.IsStatusBarEnabled = false;
+            st.IsPinchZoomEnabled = false;
+            st.IsSwipeNavigationEnabled = false;
+            st.IsGeneralAutofillEnabled = false;
+            st.IsPasswordAutosaveEnabled = false;
+        };
         // links to other sites (Neshan, Google Maps, GitHub…) open in the normal browser
         view.UrlLoading += (_, e) =>
         {

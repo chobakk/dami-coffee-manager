@@ -102,8 +102,8 @@
                     <p class="mb-4 text-sm text-stone-500">با کدام شروع کنیم؟ هر دو بعداً از بخش «منو» قابل ویرایش است.</p>
                     <div class="grid gap-3 sm:grid-cols-2">
                         <button class="rounded-2xl p-4 text-right ring-2 transition @(starter ? "bg-brand-50 ring-brand-500" : "ring-stone-200")" @onclick="() => starter = true">
-                            <div class="text-2xl">📋</div><div class="mt-1 font-bold">منوی آماده</div>
-                            <div class="mt-1 text-xs text-stone-500">۲۴ آیتم رایج کافه با دستور تهیه و ۲۱ ماده اولیه؛ فقط قیمت‌ها و موجودی را اصلاح کنید.</div>
+                            <div class="text-2xl">📋</div><div class="mt-1 font-bold">منوی کافه نو</div>
+                            <div class="mt-1 text-xs text-stone-500">@Fmt.Fa(menuCats) دسته و @Fmt.Fa(menuItems) آیتم از منوی چاپی شما، با قیمت‌ها به ریال. @Fmt.Fa(menuNoPrice) آیتم که قیمتش روی منو نبود خاموش می‌ماند تا قیمت بگذارید.</div>
                         </button>
                         <button class="rounded-2xl p-4 text-right ring-2 transition @(!starter ? "bg-brand-50 ring-brand-500" : "ring-stone-200")" @onclick="() => starter = false">
                             <div class="text-2xl">✏️</div><div class="mt-1 font-bold">منوی خالی</div>
@@ -142,7 +142,11 @@
 
     int step;
     string? error;
-    readonly Settings set = new() { CafeName = "", Slogan = "", Address = "", Phone = "", Instagram = "", Wifi = "" };
+    readonly Settings set = new() { CafeName = CafeNoMenu.Name, Slogan = CafeNoMenu.Slogan, ReceiptFooter = CafeNoMenu.Footer, Address = "", Phone = "", Instagram = "", Wifi = "" };
+    static readonly (List<Category> C, List<MenuItem> I) menu = CafeNoMenu.Build();
+    static int menuCats => menu.C.Count;
+    static int menuItems => menu.I.Count;
+    static int menuNoPrice => menu.I.Count(i => i.Price == 0);
     readonly List<Zone> zones = [new() { Name = "سالن اصلی", Count = 8, Seats = 4 }];
     readonly List<StaffRow> staff = [];
     string adminName = "", adminPin = "", adminPin2 = "";

@@ -112,8 +112,11 @@ public class CafeStore
             db.Tables.AddRange(info.Tables);
             if (info.StarterMenu)
             {
-                var (cats, mods, ings, items) = Seed.MenuData();
-                db.Categories.AddRange(cats); db.Modifiers.AddRange(mods); db.Ingredients.AddRange(ings); db.Items.AddRange(items);
+                // the café's own menu (categories, items, prices); recipes and stock are added later in «منو» and «انبار»
+                var (cats, items) = CafeNoMenu.Build();
+                db.Categories.AddRange(cats); db.Items.AddRange(items);
+                var (_, mods, _, _) = Seed.MenuData();
+                db.Modifiers.AddRange(mods);
             }
             db.SaveChanges();
         });

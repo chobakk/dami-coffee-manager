@@ -2,8 +2,9 @@
 @inherits CafePage
 @{
     var qq = q.Trim();
-    var items = S.Items.Where(i => (cat == "all" || i.CategoryId == cat) && (qq == "" || i.Name.Contains(qq))).ToList();
+    var items = S.Items.Where(i => (cat == "all" || (cat == "noprice" ? i.Price == 0 : i.CategoryId == cat)) && (qq == "" || i.Name.Contains(qq))).ToList();
 }
+@{ var noPrice = S.Items.Count(i => i.Price == 0); }
 <PageHeader Title="منو و دستور تهیه" Sub="@($"{Fmt.Fa(S.Items.Count)} آیتم در {Fmt.Fa(S.Categories.Count)} دسته · برای هر آیتم دستور تهیه بنویسید تا موجودی خودکار کم شود")">
     <Tabs @bind-Value="tab" Items="@([("items", "آیتم‌ها"), ("cats", "دسته‌ها"), ("mods", "گزینه‌ها")])" />
     @if (tab == "items") { <button class="btn btn-primary" @onclick="NewItem"><Icon Name="plus" Size="16" />آیتم جدید</button> }
@@ -13,6 +14,12 @@
 
 @if (tab == "items")
 {
+    @if (noPrice > 0)
+    {
+        <button class="card mb-4 flex w-full items-center gap-3 bg-amber-50 p-3 text-right text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300" @onclick='() => cat = "noprice"'>
+            <Icon Name="triangle-alert" Size="18" />@Fmt.Fa(noPrice) آیتم قیمت ندارد و در صندوق فروش نمایش داده نمی‌شود. برای دیدن آن‌ها کلیک کنید.
+        </button>
+    }
     <div class="mb-4 flex flex-wrap items-center gap-2">
         <button class="chip @(cat == "all" ? "chip-on" : "")" @onclick='() => cat = "all"'>همه</button>
         @foreach (var c in S.Categories) { <button class="chip @(cat == c.Id ? "chip-on" : "")" @onclick="() => cat = c.Id">@c.Emoji @c.Name</button> }
@@ -34,7 +41,7 @@
                     <Toggle Checked="i.Available" CheckedChanged="v => SetAvailable(i, v)" />
                 </div>
                 <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
-                    <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">قیمت</div><div class="mt-0.5 font-bold">@Fmt.Money(i.Price, false)</div></div>
+                    <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">قیمت</div><div class="mt-0.5 font-bold @(i.Price == 0 ? "text-amber-600" : "")">@(i.Price == 0 ? "ندارد" : Fmt.Money(i.Price, false))</div></div>
                     <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">بهای تمام‌شده</div><div class="mt-0.5 font-bold">@(i.Recipe.Count == 0 ? "—" : Fmt.Money(cost, false))</div></div>
                     <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">سود</div><div class="mt-0.5 font-bold @(margin >= 60 ? "text-emerald-600" : margin >= 40 ? "text-amber-600" : "text-rose-600")">@(i.Recipe.Count == 0 ? "—" : Fmt.Pct(margin))</div></div>
                 </div>
@@ -203,7 +210,7 @@ else
     void EditItem(MenuItem i) => editItem = CafeStore.Clone(i);
     void NewMod() => editMod = new ModifierGroup { Options = [new()] };
     void AddRecipeLine() { if (S.Ingredients.Count > 0) editItem!.Recipe.Add(new RecipeLine { IngredientId = S.Ingredients[0].Id }); }
-    void SetAvailable(MenuItem i, bool v) { var c = CafeStore.Clone(i); c.Available = v; S.Upsert(c); }
+    void SetAvailable(MenuItem i, bool v) { if (v && i.Price <= 0) { Ses.Toast("اول برای این آیتم قیمت بگذارید", "bad"); return; } var c = CafeStore.Clone(i); c.Available = v; S.Upsert(c); }
     void Duplicate(MenuItem i) { var c = CafeStore.Clone(i); c.Id = NewId.Make(); c.Name += " (کپی)"; c.Sort = S.Items.Count + 1; S.Upsert(c); Ses.Toast("کپی ساخته شد"); }
 
     void SaveItem()
