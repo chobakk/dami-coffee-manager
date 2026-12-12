@@ -33,6 +33,8 @@ jobs:
           Write-Host "Web server for tablets: HTTP $($r.StatusCode)"
           $css = Invoke-WebRequest http://localhost:5000/app.css -UseBasicParsing
           Write-Host "Embedded css: $($css.RawContentLength) bytes"
+          $edge = Get-Process msedge -ErrorAction SilentlyContinue
+          if ($edge) { Write-Host "WARNING: Edge browser is open ($($edge.Count) processes)"; $edge | Stop-Process -Force; Start-Sleep 2 }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height

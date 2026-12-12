@@ -54,10 +54,13 @@ public sealed class MainWindow : Window
         // links to other sites (Neshan, Google Maps, GitHub…) open in the normal browser
         view.UrlLoading += (_, e) =>
         {
-            if (e.Url.Host != "0.0.0.0") e.UrlLoadingStrategy = UrlLoadingStrategy.OpenExternally;
+            if (!IsAppHost(e.Url.Host)) e.UrlLoadingStrategy = UrlLoadingStrategy.OpenExternally;
         };
         Content = view;
     }
+
+    // BlazorWebView serves the app from 0.0.0.0 or 0.0.0.1 depending on the .NET version
+    static bool IsAppHost(string host) => host is "0.0.0.0" or "0.0.0.1" or "localhost";
 
     void OnChanged() => Dispatcher.BeginInvoke(UpdateTitle);
 
