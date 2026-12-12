@@ -41,6 +41,17 @@ jobs:
           rm -rf edge edge2 edge3 WebView2Runtime-109-x64.exe
           test -f WebView2/msedgewebview2.exe
           cd ../..
+      - name: Windows C runtime (UCRT) to ship next to DamiCafe.exe on Windows 7
+        shell: pwsh
+        run: |
+          $src = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Redist" -Recurse -Directory -Filter x64 |
+                 Where-Object { $_.FullName -like '*\ucrt\DLLs\x64' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $src) { throw "UCRT redist folder not found" }
+          Write-Host "UCRT from $($src.FullName)"
+          New-Item -ItemType Directory -Force installer\prereqs\ucrt | Out-Null
+          Copy-Item "$($src.FullName)\*.dll" installer\prereqs\ucrt\
+          if (-not (Test-Path installer\prereqs\ucrt\api-ms-win-crt-string-l1-1-0.dll)) { throw "api-ms-win-crt-string missing" }
+          (Get-ChildItem installer\prereqs\ucrt).Count
           ls -la out/setup installer/prereqs
       - name: Install Inno Setup 6.2.2 (its setups run on Windows 7)
         shell: pwsh

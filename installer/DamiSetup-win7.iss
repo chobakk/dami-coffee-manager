@@ -26,6 +26,7 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=yes
+SetupLogging=yes
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -38,6 +39,9 @@ Name: "{app}"; Permissions: users-modify
 
 [Files]
 Source: "..\out\setup\DamiCafe-win7.exe"; DestDir: "{app}"; DestName: "DamiCafe.exe"; Flags: ignoreversion
+; the Windows C runtime next to the program, so Dami starts even if Windows 7 never got it (api-ms-win-crt-*.dll)
+Source: "prereqs\ucrt\*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "prereqs\Windows6.1-KB2999226-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "prereqs\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "prereqs\Windows6.1-KB3063858-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall
 ; the browser engine for the window: Microsoft WebView2 109 (last for Windows 7) as a private copy, no Edge install
@@ -78,6 +82,8 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    if (GetWindowsVersion shr 16) = $0601 then
+      RunStep('Universal C Runtime (KB2999226)', ExpandConstant('{sys}\wusa.exe'), '"' + ExpandConstant('{tmp}\Windows6.1-KB2999226-x64.msu') + '" /quiet /norestart');
     if not HasVcRuntime() then
       RunStep('Visual C++ runtime', ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart');
     if (GetWindowsVersion shr 16) = $0601 then   { Windows 7 only; already installed returns a harmless code }
