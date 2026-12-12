@@ -1,0 +1,19 @@
+name: Explore WebView2 109 package
+on: workflow_dispatch
+jobs:
+  x:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          gh release download win7-prereqs -p 'WebView2Runtime-109-x64.exe' -D w
+          cd w && 7z l WebView2Runtime-109-x64.exe | tail -30
+          mkdir a && 7z x -oa WebView2Runtime-109-x64.exe > /dev/null || true
+          find a -maxdepth 3 | head -40
+          for f in $(find a -iname '*.exe' -size +20M); do echo "== $f"; mkdir -p "b/$(basename $f)"; 7z x -o"b/$(basename $f)" "$f" > /dev/null || true; find "b/$(basename $f)" -maxdepth 3 | head -30; done
+          for f in $(find b -iname '*.7z'); do echo "== $f"; mkdir -p c; 7z x -oc "$f" > /dev/null || true; done
+          find c -maxdepth 3 | head -40
+          find c -iname msedgewebview2.exe
