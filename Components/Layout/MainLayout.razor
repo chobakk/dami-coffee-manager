@@ -64,6 +64,10 @@ else
                     </div>
                     <button title="خروج" @onclick="Ses.Logout" class="rounded-lg p-2 hover:bg-white/10"><Icon Name="log-out" /></button>
                 </div>
+                <button class="mt-2 flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-stone-400 transition hover:bg-white/5 hover:text-stone-200" disabled="@checking" @onclick="CheckUpdates">
+                    <span>دمی · نسخه @Fmt.Fa(Updater.Current.ToString(3))</span>
+                    <span class="inline-flex items-center gap-1">@if (Up.UpdateAvailable) { <span class="h-2 w-2 rounded-full bg-emerald-400"></span>@("نسخه جدید") } else { <Icon Name="rotate-ccw" Size="12" />@(checking ? "در حال بررسی…" : "بررسی به‌روزرسانی") }</span>
+                </button>
             </div>
         </aside>
         <div class="flex min-w-0 flex-1 flex-col">
@@ -78,7 +82,7 @@ else
                         <Icon Name="timer" Size="16" />@(clockedIn ? "در شیفت" : "ثبت ورود")
                     </button>
                     <a href="pos" class="hidden h-9 items-center gap-2 rounded-xl bg-brand-600 px-3 text-sm font-medium text-white sm:inline-flex"><Icon Name="receipt" Size="16" />سفارش جدید</a>
-                    @if (Up.UpdateAvailable && me.Role == Role.Admin) { <a href="settings" class="badge badge-ok h-9 rounded-xl px-3"><Icon Name="download" Size="14" />نسخه جدید @Up.Latest!.Tag</a> }
+                    @if (Up.UpdateAvailable && me.Role == Role.Admin) { <button @onclick="ShowUpdate" class="badge badge-ok h-9 rounded-xl px-3"><Icon Name="download" Size="14" />نسخه جدید @Up.Latest!.Tag</button> }
                     <button title="تغییر تم" @onclick="ToggleTheme" class="grid h-9 w-9 place-items-center rounded-xl bg-stone-100 dark:bg-white/5"><Icon Name="@(dark ? "sun" : "moon")" /></button>
                 </div>
             </header>
@@ -89,11 +93,25 @@ else
     </div>
 }
 <Toasts />
+@if (!IsPublic) { <UpdatePrompt ForAdmin="@(Ses.Me?.Role == Role.Admin)" /> }
 <PrintArea />
 <div id="blazor-error-ui" data-nosnippet>خطایی رخ داد. <a href="" class="reload font-bold">بارگذاری دوباره</a><span class="dismiss">✕</span></div>
 
 @code {
-    bool menuOpen, dark, ready;
+    bool menuOpen, dark, ready, checking;
+
+    void ShowUpdate() { if (Updater.CanSelfUpdate) Up.Remind(); else Nav.NavigateTo("settings"); }
+
+    async Task CheckUpdates()
+    {
+        checking = true;
+        await Up.CheckAsync();
+        Up.Remind();
+        checking = false;
+        if (Up.Error != null) Ses.Toast(Up.Error, "bad");
+        else if (!Up.UpdateAvailable) Ses.Toast($"آخرین نسخه را دارید ({Fmt.Fa(Updater.Current.ToString(3))}) ✓");
+        else if (!Updater.CanSelfUpdate) Nav.NavigateTo("settings");
+    }
     string? savedUser;
     string Path => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
     bool IsPublic => Path == "m";

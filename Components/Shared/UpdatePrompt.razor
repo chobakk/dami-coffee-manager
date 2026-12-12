@@ -1,0 +1,87 @@
+@* The "new version" popup, download progress and the "updated" note — like other Windows apps. *@
+@implements IDisposable
+@inject Updater Up
+@inject NavigationManager Nav
+
+@if (!Show) { return; }
+<div class="anim-fade fixed inset-0 z-[60] grid place-items-center bg-black/50 p-4 backdrop-blur-sm">
+    <div class="anim-pop w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl dark:bg-espresso-900">
+        <div class="flex items-center gap-4 bg-gradient-to-br from-brand-500 to-brand-700 px-6 py-5 text-white">
+            <div class="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white/15 text-3xl">@(Up.ShowUpdatedNote && !Up.UpdateAvailable ? "🎉" : "☕")</div>
+            <div class="min-w-0">
+                @if (Up.Busy)
+                {
+                    <div class="text-lg font-extrabold">در حال به‌روزرسانی دمی</div>
+                    <div class="text-sm text-white/80">نسخه @Up.Latest!.Tag</div>
+                }
+                else if (Up.UpdateAvailable)
+                {
+                    <div class="text-lg font-extrabold">نسخه جدید دمی آماده است</div>
+                    <div class="text-sm text-white/80">@Ver(Up.Latest!.Version) · نسخه فعلی شما @Ver(Updater.Current)</div>
+                }
+                else
+                {
+                    <div class="text-lg font-extrabold">دمی به‌روز شد</div>
+                    <div class="text-sm text-white/80">از @Ver(Updater.UpdatedFrom!) به @Ver(Updater.Current)</div>
+                }
+            </div>
+        </div>
+        <div class="px-6 py-5">
+            @if (Up.Busy)
+            {
+                <div class="mb-2 flex justify-between text-sm"><span class="font-medium">@Up.Status</span><span class="tabular-nums text-stone-500">@Fmt.Fa(Math.Round(Up.Progress))٪</span></div>
+                <div class="h-3 overflow-hidden rounded-full bg-stone-100 dark:bg-white/10"><div class="h-full rounded-full bg-gradient-to-l from-brand-400 to-brand-600 transition-all duration-300" style="width:@(Up.Progress.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+                <p class="mt-4 text-xs text-stone-500">از اطلاعات کافه نسخه پشتیبان گرفته می‌شود. برنامه چند ثانیه بسته می‌شود و خودش با نسخه جدید باز می‌شود.</p>
+            }
+            else
+            {
+                var notes = Up.UpdateAvailable || Up.Latest?.Version == Updater.Current ? Up.Latest?.Notes : null;
+                @if (!string.IsNullOrWhiteSpace(notes))
+                {
+                    <div class="mb-1 text-sm font-bold">@(Up.UpdateAvailable ? "چه چیزهایی تازه است:" : "تغییرات این نسخه:")</div>
+                    <pre class="scroll-thin max-h-52 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-stone-50 p-3 font-sans text-sm leading-7 text-stone-700 dark:bg-white/5 dark:text-stone-300">@notes</pre>
+                }
+                @if (!Up.UpdateAvailable)
+                {
+                    <p class="text-sm text-stone-600 dark:text-stone-300">همه اطلاعات کافه سر جایش است. نسخه پشتیبان قبل از به‌روزرسانی در پوشه backups کنار برنامه است.</p>
+                }
+                @if (Up.UpdateAvailable)
+                {
+                    <p class="mt-3 text-xs text-stone-500">حجم دانلود: @Fmt.Fa(Math.Round(Up.Latest!.Size / 1048576.0)) مگابایت · اطلاعات کافه دست نمی‌خورد و قبلش پشتیبان گرفته می‌شود.</p>
+                    @if (Up.Error != null) { <p class="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">@Up.Error</p> }
+                }
+            }
+        </div>
+        @if (!Up.Busy)
+        {
+            <div class="flex items-center justify-end gap-2 border-t border-stone-100 px-6 py-4 dark:border-white/5">
+                @if (Up.UpdateAvailable)
+                {
+                    <button class="btn btn-ghost" @onclick="Up.Dismiss">بعداً</button>
+                    <button class="btn btn-primary" @onclick="Install"><Icon Name="download" Size="16" />به‌روزرسانی الان</button>
+                }
+                else
+                {
+                    <button class="btn btn-primary" @onclick="() => { Up.ShowUpdatedNote = false; }">عالی، ادامه</button>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Only on the café PC's own app window (not tablets/phones), or on a server-only install for the admin.</summary>
+    [Parameter] public bool ForAdmin { get; set; }
+
+    bool InWindow => new Uri(Nav.BaseUri).Host is "0.0.0.0" or "0.0.0.1";
+    bool Here => InWindow || (!CafeHost.IsDesktop && ForAdmin);
+    bool Show => Here && Updater.CanSelfUpdate && (Up.Busy || Up.ShouldPrompt || Up.ShowUpdatedNote);
+
+    static string Ver(Version v) => Fmt.Fa(v.ToString(3));
+
+    protected override void OnInitialized() => Up.Changed += Refresh;
+    void Refresh() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Up.Changed -= Refresh;
+
+    async Task Install() => await Up.InstallAsync();
+}

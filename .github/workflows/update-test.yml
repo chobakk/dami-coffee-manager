@@ -1,0 +1,60 @@
+# End-to-end update test on Windows: an old DamiCafe.exe (v1.0.0) finds the latest GitHub release,
+# downloads it, swaps itself and restarts as the new version. Run by hand after publishing a release.
+name: Update test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build an old version (1.0.0)
+        shell: bash
+        run: ./build.sh 1.0.0 win-x64
+      - name: Start it and let it update itself
+        shell: pwsh
+        env:
+          Update__AutoInstall: "true"
+        run: |
+          New-Item -ItemType Directory -Force C:\dami | Out-Null
+          Copy-Item out\win-x64\DamiCafe.exe C:\dami\
+          Write-Host "Before: $((Get-Item C:\dami\DamiCafe.exe).VersionInfo.ProductVersion)"
+          Start-Process C:\dami\DamiCafe.exe -WorkingDirectory C:\dami
+          $latest = (Invoke-RestMethod https://api.github.com/repos/${{ github.repository }}/releases/latest).tag_name.TrimStart('v')
+          Write-Host "Latest release: $latest"
+          $ok = $false
+          for ($i = 0; $i -lt 36; $i++) {
+            Start-Sleep -Seconds 5
+            $v = (Get-Item C:\dami\DamiCafe.exe).VersionInfo.ProductVersion
+            if ($v -like "$latest*" -and (Get-Process DamiCafe -ErrorAction SilentlyContinue)) { $ok = $true; break }
+          }
+          Start-Sleep -Seconds 20
+          Get-ChildItem C:\dami -Recurse | Format-Table FullName, Length | Out-String | Write-Host
+          Get-Process DamiCafe -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle | Format-Table | Out-String | Write-Host
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\updated.png")
+          foreach ($f in "crash.log", "error.log") { if (Test-Path "$env:LOCALAPPDATA\Dami\$f") { Write-Host "---- $f ----"; Get-Content "$env:LOCALAPPDATA\Dami\$f" } }
+          Get-Process DamiCafe -ErrorAction SilentlyContinue | Stop-Process
+          if (-not $ok) { throw "DamiCafe.exe did not update to $latest" }
+          Write-Host "Updated to $latest and running again"
+      - name: Publish screenshot to the ci-screens branch
+        if: always()
+        shell: bash
+        run: |
+          [ -f updated.png ] || exit 0
+          git fetch -q origin ci-screens && git checkout -q -B ci-screens FETCH_HEAD || git checkout -q --orphan ci-screens
+          git rm -rq --cached . 2>/dev/null || true
+          git add -f updated.png
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "update test ${GITHUB_SHA::7}"
+          git push -qf origin ci-screens

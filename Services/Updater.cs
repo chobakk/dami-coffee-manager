@@ -17,6 +17,24 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
 {
     public static readonly Version Current = ParseVersion(typeof(Updater).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0");
 
+    /// <summary>Set when this run was started by an update (the version that was replaced).</summary>
+    public static readonly Version? UpdatedFrom = ReadUpdatedFrom();
+
+    static Version? ReadUpdatedFrom()
+    {
+        var a = Environment.GetCommandLineArgs();
+        var i = Array.IndexOf(a, "--updated-from");
+        return i >= 0 && i + 1 < a.Length ? ParseVersion(a[i + 1]) : null;
+    }
+
+    /// <summary>"Later" on the update popup: don't ask again for this version until the app restarts.</summary>
+    public string? DismissedTag { get; set; }
+    /// <summary>The "updated to vX" note after a restart, shown once.</summary>
+    public bool ShowUpdatedNote { get; set; } = UpdatedFrom != null && UpdatedFrom < Current;
+    public bool ShouldPrompt => UpdateAvailable && !Busy && DismissedTag != Latest!.Tag;
+    public void Dismiss() { DismissedTag = Latest?.Tag; Notify(); }
+    public void Remind() { DismissedTag = null; Notify(); }
+
     string Repo => cfg["Update:Repo"] ?? "chobakk/dami-coffee-manager";
     string ApiBase => (cfg["Update:Api"] ?? "https://api.github.com").TrimEnd('/');
     string? Token => cfg["Update:Token"];
@@ -120,8 +138,9 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
             var backups = Path.Combine(dir, "backups");
             Directory.CreateDirectory(backups);
             var bak = Path.Combine(backups, $"cafe-before-{Latest.Tag}-{DateTime.Now:yyyyMMdd-HHmm}.db");
-            await using (var db = await dbf.CreateDbContextAsync())
-                await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", bak);
+            if (File.Exists(CafeHost.DbPath))   // nothing to back up before first-run setup (and don't create an empty db)
+                await using (var db = await dbf.CreateDbContextAsync())
+                    await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", bak);
 
             // 3. start the downloaded program in "finish update" mode. It waits for this one to exit,
             //    copies itself over DamiCafe.exe and starts it. (A running program file can't be overwritten.)
@@ -129,7 +148,13 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
             var psi = new ProcessStartInfo(newFile) { UseShellExecute = false, WorkingDirectory = dir };
             psi.ArgumentList.Add("--finish-update"); psi.ArgumentList.Add(exe);
             psi.ArgumentList.Add("--wait-pid"); psi.ArgumentList.Add(Environment.ProcessId.ToString());
-            foreach (var a in Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--no-browser")) psi.ArgumentList.Add(a);
+            var old = Environment.GetCommandLineArgs().Skip(1).ToList();
+            for (var k = 0; k < old.Count; k++)
+            {
+                if (old[k] is "--wait-pid" or "--updated-from") { k++; continue; }   // these are per run
+                if (old[k] != "--no-browser") psi.ArgumentList.Add(old[k]);
+            }
+            psi.ArgumentList.Add("--updated-from"); psi.ArgumentList.Add(Current.ToString());
             Process.Start(psi);
             _ = Task.Delay(1000).ContinueWith(_ => life.StopApplication());
             return true;
@@ -198,6 +223,8 @@ public class UpdateCheckLoop(Updater up, IConfiguration cfg) : BackgroundService
             while (!stop.IsCancellationRequested)
             {
                 await up.CheckAsync();
+                // optional: install without asking (unattended PCs, and the Windows update test)
+                if (cfg["Update:AutoInstall"] == "true" && up.UpdateAvailable) await up.InstallAsync();
                 await Task.Delay(TimeSpan.FromHours(6), stop);
             }
         }
