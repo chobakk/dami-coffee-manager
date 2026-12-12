@@ -51,41 +51,9 @@ jobs:
             gh release create "$TAG" dist/* --title "Dami $TAG" --notes "$NOTES"
           fi
 
+
   installers:
-    # one-click setup files: DamiSetup.exe (Windows 10/11) and DamiSetup-win7.exe (Windows 7, includes its extras)
     needs: release
-    runs-on: windows-latest
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Get the programs and the Windows 7 extras
-        shell: bash
-        run: |
-          mkdir -p out/setup installer/prereqs
-          gh release download "$TAG" -p DamiCafe.exe -p DamiCafe-win7.exe -D out/setup
-          gh release download win7-prereqs -D installer/prereqs
-          ls -la out/setup installer/prereqs
-      - name: Install Inno Setup 6.2.2 (its setups run on Windows 7)
-        shell: pwsh
-        run: choco install innosetup --version 6.2.2 -y --no-progress
-      - name: Build the setups
-        shell: pwsh
-        run: |
-          $v = $env:TAG.TrimStart('v')
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $iscc /Q "/DAppVersion=$v" installer\DamiSetup.iss; if ($LASTEXITCODE) { throw "DamiSetup failed" }
-          & $iscc /Q "/DAppVersion=$v" installer\DamiSetup-win7.iss; if ($LASTEXITCODE) { throw "DamiSetup-win7 failed" }
-          Get-ChildItem out\setup | Format-Table Name, Length | Out-String | Write-Host
-      - name: Try both setups (silent)
-        shell: pwsh
-        run: |
-          Start-Process out\setup\DamiSetup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\Dami10','/LOG=C:\setup10.log' -Wait
-          Start-Process out\setup\DamiSetup-win7.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\Dami7','/LOG=C:\setup7.log' -Wait
-          foreach ($d in 'C:\Dami10', 'C:\Dami7') { if (-not (Test-Path "$d\DamiCafe.exe")) { Get-Content C:\setup*.log; throw "$d\DamiCafe.exe missing" } ; Write-Host "$d OK: $((Get-Item "$d\DamiCafe.exe").VersionInfo.ProductVersion)" }
-          Get-ChildItem "$env:PUBLIC\Desktop", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Filter *Dami* | ForEach-Object { Write-Host "shortcut: $($_.FullName)" }
-          Select-String -Path C:\setup7.log -Pattern 'exit code|could not start' | ForEach-Object { Write-Host $_.Line }
-      - name: Add to the release
-        shell: bash
-        run: gh release upload "$TAG" out/setup/DamiSetup.exe out/setup/DamiSetup-win7.exe --clobber
+    uses: ./.github/workflows/installers.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}
