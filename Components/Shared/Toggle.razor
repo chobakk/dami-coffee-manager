@@ -1,0 +1,12 @@
+<button type="button" @onclick="Flip" class="inline-flex items-center gap-2 text-sm">
+    <span class="relative h-6 w-11 rounded-full transition @(Checked ? "bg-emerald-500" : "bg-stone-300 dark:bg-white/15")">
+        <span class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all @(Checked ? "right-0.5" : "right-[22px]")"></span>
+    </span>
+    @Label
+</button>
+@code {
+    [Parameter] public bool Checked { get; set; }
+    [Parameter] public EventCallback<bool> CheckedChanged { get; set; }
+    [Parameter] public string? Label { get; set; }
+    async Task Flip() { Checked = !Checked; await CheckedChanged.InvokeAsync(Checked); }
+}

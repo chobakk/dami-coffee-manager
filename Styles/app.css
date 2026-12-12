@@ -1,0 +1,73 @@
+@import 'tailwindcss';
+@source "../Components";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face { font-family: 'Vazirmatn'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/vazirmatn-arabic-wght-normal.woff2') format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: 'Vazirmatn'; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/vazirmatn-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+@theme {
+  --font-sans: 'Vazirmatn', system-ui, sans-serif;
+  --color-brand-50: #fdf7ef; --color-brand-100: #f9e9d4; --color-brand-200: #f3d0a6; --color-brand-300: #ecb070; --color-brand-400: #e48f42;
+  --color-brand-500: #d97524; --color-brand-600: #bf5a1a; --color-brand-700: #9e4318; --color-brand-800: #80371b; --color-brand-900: #682e19;
+  --color-espresso-700: #3d261b; --color-espresso-800: #2b1a12; --color-espresso-900: #1c110c; --color-espresso-950: #120a07;
+}
+
+html, body { height: 100%; }
+body { @apply bg-stone-100 text-stone-800 antialiased dark:bg-espresso-950 dark:text-stone-100; }
+* { -webkit-tap-highlight-color: transparent; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(168 162 158 / .5) transparent; }
+.ltr { direction: ltr; }
+
+/* shared component styles, kept here so the markup stays short (in a layer so utilities can override them) */
+@layer components {
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl font-medium transition active:scale-[.97] disabled:pointer-events-none disabled:opacity-40 h-10 px-4 text-sm cursor-pointer; }
+.btn-sm { @apply h-8 px-3 text-sm; }
+.btn-lg { @apply h-12 px-5 text-base; }
+.btn-primary { @apply bg-brand-600 text-white hover:bg-brand-700 shadow-sm shadow-brand-900/20; }
+.btn-secondary { @apply bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50 dark:bg-espresso-800 dark:text-stone-200 dark:ring-white/10 dark:hover:bg-espresso-700; }
+.btn-ghost { @apply text-stone-600 hover:bg-stone-200/60 dark:text-stone-300 dark:hover:bg-white/5; }
+.btn-danger { @apply bg-rose-600 text-white hover:bg-rose-700; }
+.btn-success { @apply bg-emerald-600 text-white hover:bg-emerald-700; }
+.btn-dark { @apply bg-espresso-800 text-white hover:bg-espresso-700 dark:bg-brand-600 dark:hover:bg-brand-700; }
+.card { @apply rounded-2xl bg-white shadow-sm ring-1 ring-stone-200/70 dark:bg-espresso-900 dark:ring-white/5; }
+.inp { @apply h-10 w-full rounded-xl border-0 bg-stone-100 px-3 text-sm outline-none ring-1 ring-transparent transition placeholder:text-stone-400 focus:bg-white focus:ring-brand-400 dark:bg-white/5 dark:focus:bg-white/10; }
+textarea.inp { @apply h-auto min-h-20 py-2; }
+.lbl { @apply mb-1.5 block text-sm font-medium text-stone-600 dark:text-stone-300; }
+.badge { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium; }
+.badge-plain { @apply bg-stone-100 text-stone-600 dark:bg-white/10 dark:text-stone-300; }
+.badge-ok { @apply bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300; }
+.badge-bad { @apply bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300; }
+.badge-warn { @apply bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300; }
+.badge-info { @apply bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300; }
+.tbl { @apply w-full text-sm; }
+.tbl th { @apply whitespace-nowrap px-3 py-2.5 text-right text-xs font-medium text-stone-400 border-b border-stone-100 dark:border-white/5; }
+.tbl td { @apply whitespace-nowrap px-3 py-2.5 border-b border-stone-100 dark:border-white/5; }
+.tbl tbody tr:last-child td { @apply border-0; }
+.tabs { @apply inline-flex flex-wrap gap-1 rounded-xl bg-stone-200/60 p-1 dark:bg-white/5; }
+.tab { @apply rounded-lg px-3 py-1.5 text-sm font-medium transition text-stone-500 hover:text-stone-800 dark:text-stone-400 dark:hover:text-white cursor-pointer; }
+.tab-on { @apply bg-white text-stone-900 shadow-sm dark:bg-espresso-700 dark:text-white; }
+.chip { @apply rounded-xl px-3 py-2 text-sm ring-1 transition ring-stone-200 hover:bg-stone-50 dark:ring-white/10 dark:hover:bg-white/5 cursor-pointer; }
+.chip-on { @apply bg-brand-600 text-white ring-brand-600 hover:bg-brand-600; }
+
+}
+
+@keyframes pop { from { transform: scale(.96); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes slideup { from { transform: translateY(12px); opacity: 0 } to { transform: none; opacity: 1 } }
+.anim-pop { animation: pop .18s ease-out; }
+.anim-fade { animation: fade .2s ease-out; }
+.anim-up { animation: slideup .25s ease-out; }
+
+#print-area { display: none; }
+@media print {
+  @page { margin: 4mm; }
+  body { background: #fff !important; }
+  #app-root { display: none !important; }
+  #print-area { display: block !important; color: #000; }
+}
+
+#blazor-error-ui { display: none; position: fixed; bottom: 0; inset-inline: 0; z-index: 100; background: #fef3c7; padding: .6rem 1.25rem; box-shadow: 0 -1px 2px rgba(0,0,0,.2); }
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; left: .75rem; top: .5rem; }
+
+#qr-stand { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

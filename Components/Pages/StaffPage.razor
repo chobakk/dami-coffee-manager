@@ -1,0 +1,114 @@
+@page "/staff"
+@inherits CafePage
+@{
+    var from = DateTime.Today.AddDays(-int.Parse(range) + 1);
+    var entries = S.TimeEntries.Where(t => t.In >= from).ToList();
+    double Hours(string id) => entries.Where(t => t.StaffId == id).Sum(t => ((t.Out ?? DateTime.Now) - t.In).TotalHours);
+    var salesBy = S.Orders.Where(o => o.Status == OrderStatus.Paid && o.PaidAt >= from && o.StaffId != null).GroupBy(o => o.StaffId!)
+        .ToDictionary(g => g.Key, g => (Count: g.Count(), Sales: g.Sum(o => Calc.OrderTotals(o, Set).Total)));
+}
+<PageHeader Title="کارکنان و حضور" Sub="ورود و خروج، ساعت کاری و دستمزد">
+    <Tabs @bind-Value="range" Items="@([("1", "امروز"), ("7", "۷ روز"), ("30", "۳۰ روز")])" />
+    <button class="btn btn-primary" @onclick="() => edit = new Staff { Pin = NewPin() }"><Icon Name="user-plus" Size="16" />کارمند جدید</button>
+</PageHeader>
+<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    @foreach (var s in S.Staff.OrderByDescending(x => x.Active))
+    {
+        var on = S.TimeEntries.FirstOrDefault(t => t.StaffId == s.Id && t.Out == null);
+        var h = Hours(s.Id);
+        var sales = salesBy.GetValueOrDefault(s.Id);
+        <div class="card p-4 @(s.Active ? "" : "opacity-50")">
+            <div class="flex items-center gap-3">
+                <div class="grid h-12 w-12 place-items-center rounded-2xl text-lg font-bold text-white" style="background:@s.Color">@s.Name.FirstOrDefault()</div>
+                <div class="flex-1">
+                    <div class="font-bold">@s.Name</div>
+                    <div class="text-xs text-stone-400">@Fmt.RoleName(s.Role)</div>
+                </div>
+                @if (on != null) { <span class="badge badge-ok"><span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>سر کار</span> }
+                else { <span class="badge badge-plain">خارج</span> }
+            </div>
+            <div class="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
+                <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">ساعت</div><div class="mt-0.5 font-bold">@Fmt.Fa(Math.Round(h, 1))</div></div>
+                <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">دستمزد</div><div class="mt-0.5 font-bold">@Fmt.Money(h * s.HourlyRate, false)</div></div>
+                <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">فروش</div><div class="mt-0.5 font-bold">@Fmt.Money(sales.Sales, false)</div></div>
+            </div>
+            @if (on != null) { <div class="mt-2 text-xs text-stone-500">ورود: @Fmt.JTime(on.In) · @Fmt.Duration(Fmt.MinutesSince(on.In))</div> }
+            <div class="mt-3 flex gap-1.5">
+                <button class="btn btn-sm flex-1 @(on != null ? "btn-secondary" : "btn-success")" disabled="@(!s.Active)" @onclick="() => S.Clock(s.Id)"><Icon Name="clock" Size="14" />@(on != null ? "ثبت خروج" : "ثبت ورود")</button>
+                <button class="btn btn-ghost btn-sm" @onclick="() => edit = CafeStore.Clone(s)"><Icon Name="pencil" Size="14" /></button>
+            </div>
+        </div>
+    }
+</div>
+
+<div class="card mt-5 p-4">
+    <div class="mb-3 flex items-center justify-between">
+        <h3 class="font-bold">دفتر حضور</h3>
+        <button class="btn btn-secondary btn-sm" @onclick="() => Export(entries)"><Icon Name="download" Size="14" />CSV</button>
+    </div>
+    @if (entries.Count == 0) { <Empty IconName="clock" Text="در این بازه ورودی ثبت نشده" /> }
+    else
+    {
+        <div class="scroll-thin max-h-96 overflow-auto">
+            <table class="tbl">
+                <thead><tr><th>کارمند</th><th>روز</th><th>ورود</th><th>خروج</th><th>مدت</th><th>دستمزد</th></tr></thead>
+                <tbody>
+                    @foreach (var t in entries.OrderByDescending(t => t.In))
+                    {
+                        var s = S.Staff.FirstOrDefault(x => x.Id == t.StaffId);
+                        var mins = (int)((t.Out ?? DateTime.Now) - t.In).TotalMinutes;
+                        <tr><td class="font-medium">@s?.Name</td><td class="text-stone-500">@Fmt.JFull(t.In)</td><td>@Fmt.JTime(t.In)</td>
+                            <td>@(t.Out == null ? "—" : Fmt.JTime(t.Out.Value))</td><td>@Fmt.Duration(mins)</td><td>@Fmt.Money(mins / 60.0 * (s?.HourlyRate ?? 0), false)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<Modal Open="edit != null" OnClose="() => edit = null">
+    <Title>@(S.Staff.Any(s => s.Id == edit?.Id) ? "ویرایش کارمند" : "کارمند جدید")</Title>
+    <ChildContent>
+        @if (edit != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">نام</label><input class="inp" @bind="edit.Name" /></div>
+                <div><label class="lbl">نقش</label><select class="inp" @bind="edit.Role">@foreach (var r in Enum.GetValues<Role>()) { <option value="@r">@Fmt.RoleName(r)</option> }</select></div>
+                <div><label class="lbl">رمز ۴ رقمی ورود</label><input class="inp tracking-[.5em]" dir="ltr" maxlength="4" inputmode="numeric" @bind="edit.Pin" /></div>
+                <div><label class="lbl">دستمزد ساعتی</label><NumberInput Value="edit.HourlyRate" ValueChanged="v => edit.HourlyRate = (long)v" Suffix="ریال" /></div>
+                <div><label class="lbl">موبایل</label><input class="inp" dir="ltr" @bind="edit.Phone" /></div>
+                <div><label class="lbl">رنگ</label><input class="inp p-1" type="color" @bind="edit.Color" /></div>
+            </div>
+            <div class="mt-3"><Toggle @bind-Checked="edit.Active" Label="فعال (می‌تواند وارد شود)" /></div>
+            <p class="mt-3 text-xs text-stone-400">مدیر: همه بخش‌ها · صندوقدار: فروش، سفارش، صندوق، مشتری · باریستا: بار و انبار · گارسون: فروش و میزها</p>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Staff.Any(s => s.Id == edit?.Id) && edit?.Id != Ses.UserId) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="Delete"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="Save">ذخیره</button>
+    </Footer>
+</Modal>
+
+@code {
+    string range = "7";
+    Staff? edit;
+    string NewPin() { var r = new Random(); string p; do p = r.Next(1000, 9999).ToString(); while (S.Staff.Any(s => s.Pin == p)); return p; }
+    void Save()
+    {
+        if (edit == null) return;
+        edit.Pin = Fmt.ToEn(edit.Pin.Trim());
+        if (edit.Name.Trim() == "") { Ses.Toast("نام را وارد کنید", "bad"); return; }
+        if (edit.Pin.Length != 4 || !edit.Pin.All(char.IsDigit)) { Ses.Toast("رمز باید ۴ رقم باشد", "bad"); return; }
+        if (S.Staff.Any(s => s.Id != edit.Id && s.Pin == edit.Pin)) { Ses.Toast("این رمز برای نفر دیگری است", "bad"); return; }
+        if (edit.Id == Ses.UserId && (edit.Role != Role.Admin || !edit.Active)) { Ses.Toast("نمی‌توانید دسترسی مدیر خودتان را بردارید", "bad"); return; }
+        S.Upsert(edit); edit = null; Ses.Toast("ذخیره شد");
+    }
+    async Task Delete()
+    {
+        if (edit == null || !await Confirm($"{edit.Name} حذف شود؟ (بهتر است غیرفعال کنید تا سوابق بماند)")) return;
+        S.Remove<Staff>(edit.Id); edit = null;
+    }
+    Task Export(List<TimeEntry> entries) => Download("attendance.csv", Fmt.Csv(
+        new[] { new object?[] { "کارمند", "تاریخ", "ورود", "خروج", "دقیقه" } }
+        .Concat(entries.Select(t => new object?[] { S.Staff.FirstOrDefault(x => x.Id == t.StaffId)?.Name, Fmt.JDate(t.In), Fmt.JTime(t.In), t.Out == null ? "" : Fmt.JTime(t.Out.Value), (int)((t.Out ?? DateTime.Now) - t.In).TotalMinutes }))));
+}

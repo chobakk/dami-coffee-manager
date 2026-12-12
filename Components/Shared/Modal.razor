@@ -1,0 +1,25 @@
+@if (Open)
+{
+    <div class="anim-fade fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" @onclick="Close">
+        <div @onclick:stopPropagation class="anim-pop flex max-h-[92vh] w-full flex-col rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl dark:bg-espresso-900 @(Wide ? "sm:max-w-3xl" : "sm:max-w-lg")">
+            <div class="flex items-center justify-between border-b border-stone-100 px-5 py-4 dark:border-white/5">
+                <h3 class="text-lg font-bold">@Title</h3>
+                <button @onclick="Close" class="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 dark:hover:bg-white/5" aria-label="بستن"><Icon Name="x" Size="20" /></button>
+            </div>
+            <div class="scroll-thin overflow-y-auto px-5 py-4">@ChildContent</div>
+            @if (Footer != null)
+            {
+                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-stone-100 px-5 py-3 dark:border-white/5">@Footer</div>
+            }
+        </div>
+    </div>
+}
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? Title { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? Footer { get; set; }
+    [Parameter] public bool Wide { get; set; }
+    Task Close() => OnClose.InvokeAsync();
+}

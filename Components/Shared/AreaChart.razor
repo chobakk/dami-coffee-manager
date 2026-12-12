@@ -1,0 +1,43 @@
+@using System.Globalization
+@* Daily sales area chart, drawn as plain SVG (no JavaScript chart library). *@
+<div class="ltr" style="height:@(Height)px">
+    @if (Data.Count > 0)
+    {
+        <svg viewBox="0 0 @W @Height" preserveAspectRatio="none" class="h-full w-full overflow-visible">
+            <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d97524" stop-opacity=".45" /><stop offset="100%" stop-color="#d97524" stop-opacity="0" /></linearGradient></defs>
+            @for (int i = 0; i <= 4; i++)
+            {
+                var y = Top + (Height - Top - Bottom) * i / 4.0;
+                <line x1="@Left" x2="@W" y1="@F(y)" y2="@F(y)" stroke="currentColor" stroke-opacity=".08" stroke-dasharray="3 3" />
+                @T(Left - 6, y + 4, "end", Short(Max * (4 - i) / 4))
+            }
+            <path d="@AreaPath" fill="url(#ag)" />
+            <path d="@LinePath" fill="none" stroke="#d97524" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+            @for (int i = 0; i < Data.Count; i++)
+            {
+                var (x, y) = Pt(i);
+                if (i % Step == 0 || i == Data.Count - 1)
+                {
+                    @T(x, Height - 4, "middle", Data[i].Label)
+                }
+                <rect x="@F(x - ColW / 2)" y="@Top" width="@F(ColW)" height="@(Height - Top - Bottom)" fill="transparent"><title>@Data[i].Label: @Fmt.Money(Data[i].Value)</title></rect>
+            }
+        </svg>
+    }
+</div>
+@code {
+    [Parameter] public List<(string Label, double Value)> Data { get; set; } = [];
+    [Parameter] public int Height { get; set; } = 260;
+    const int W = 800, Left = 48, Top = 10, Bottom = 22;
+    double Max => Nice(Math.Max(1, Data.Count == 0 ? 1 : Data.Max(d => d.Value)));
+    double ColW => (W - Left) / Math.Max(1.0, Data.Count - 1);
+    int Step => Math.Max(1, (int)Math.Ceiling(Data.Count / 12.0));
+    (double, double) Pt(int i) => (Left + (Data.Count == 1 ? 0 : i * (W - Left) / (double)(Data.Count - 1)), Top + (Height - Top - Bottom) * (1 - Data[i].Value / Max));
+    string LinePath => "M" + string.Join(" L", Enumerable.Range(0, Data.Count).Select(i => { var (x, y) = Pt(i); return $"{F(x)},{F(y)}"; }));
+    string AreaPath => LinePath + $" L{F(Pt(Data.Count - 1).Item1)},{Height - Bottom} L{Left},{Height - Bottom} Z";
+    // Razor treats <text> as a keyword inside code blocks, so SVG text is written as markup.
+    public static MarkupString T(double x, double y, string anchor, string s) => new($"<text x=\"{F(x)}\" y=\"{F(y)}\" text-anchor=\"{anchor}\" font-size=\"11\" fill=\"#a8a29e\">{System.Net.WebUtility.HtmlEncode(s)}</text>");
+    static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+    static double Nice(double v) { var p = Math.Pow(10, Math.Floor(Math.Log10(v))); return Math.Ceiling(v / p * 2) / 2 * p; }
+    public static string Short(double v) => v >= 1_000_000_000 ? Fmt.Fa((v / 1e9).ToString("0.#", CultureInfo.InvariantCulture)) + "میلیارد" : v >= 1_000_000 ? Fmt.Fa(Math.Round(v / 1e6)) + "م" : v >= 1000 ? Fmt.Fa(Math.Round(v / 1000)) + "ه" : Fmt.Fa(Math.Round(v));
+}

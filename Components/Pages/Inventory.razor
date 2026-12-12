@@ -1,0 +1,220 @@
+@page "/inventory"
+@inherits CafePage
+@{
+    var low = S.Ingredients.Where(i => i.Stock <= i.MinStock).ToList();
+    var value = S.Ingredients.Sum(i => Math.Max(0, i.Stock) * i.CostPerUnit);
+    var weekAgo = DateTime.Now.AddDays(-7);
+    var usage7 = new Dictionary<string, double>();
+    foreach (var o in S.Orders.Where(o => o.Status == OrderStatus.Paid && o.PaidAt >= weekAgo))
+        foreach (var l in o.Lines)
+            foreach (var r in S.Items.FirstOrDefault(i => i.Id == l.ItemId)?.Recipe ?? [])
+                usage7[r.IngredientId] = usage7.GetValueOrDefault(r.IngredientId) + r.Qty * l.Qty / 7.0;
+    var waste30 = S.StockMoves.Where(m => m.Type == StockMoveType.Waste && m.At >= DateTime.Now.AddDays(-30)).Sum(m => -m.Qty * (S.Ingredients.FirstOrDefault(i => i.Id == m.IngredientId)?.CostPerUnit ?? 0));
+    var qq = q.Trim();
+    var list = S.Ingredients.Where(i => qq == "" || i.Name.Contains(qq) || i.Supplier.Contains(qq)).OrderBy(i => i.Stock > i.MinStock).ThenBy(i => i.Name).ToList();
+}
+<PageHeader Title="انبار و مواد اولیه" Sub="موجودی با هر فروش طبق دستور تهیه خودکار کم می‌شود">
+    <Tabs @bind-Value="tab" Items="@([("stock", "موجودی"), ("reorder", $"لیست خرید ({Fmt.Fa(low.Count)})"), ("log", "گردش انبار")])" />
+    <button class="btn btn-primary" @onclick="() => editIng = new Ingredient()"><Icon Name="package-plus" Size="16" />ماده جدید</button>
+</PageHeader>
+
+<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <Stat Label="ارزش موجودی انبار" Value="@Fmt.Money(value)" IconName="boxes" />
+    <Stat Label="اقلام رو به اتمام" Value="@Fmt.Fa(low.Count)" IconName="triangle-alert" Tone="rose" />
+    <Stat Label="تعداد مواد اولیه" Value="@Fmt.Fa(S.Ingredients.Count)" IconName="package-plus" Tone="sky" />
+    <Stat Label="ضایعات ۳۰ روز" Value="@Fmt.Money(waste30)" IconName="trash-2" Tone="violet" />
+</div>
+
+@if (tab == "stock")
+{
+    <div class="card p-4">
+        <div class="mb-3 relative w-full sm:w-64"><Icon Name="search" Size="16" Class="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" /><input class="inp pr-9" placeholder="جستجوی ماده یا تأمین‌کننده" @bind="q" @bind:event="oninput" /></div>
+        <div class="scroll-thin overflow-x-auto">
+            <table class="tbl">
+                <thead><tr><th>ماده</th><th>موجودی</th><th class="w-40"></th><th>حداقل</th><th>مصرف روزانه</th><th>کافی برای</th><th>قیمت واحد</th><th>تأمین‌کننده</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var i in list)
+                    {
+                        var daily = usage7.GetValueOrDefault(i.Id);
+                        var lowRow = i.Stock <= i.MinStock;
+                        <tr>
+                            <td class="font-bold">@i.Name</td>
+                            <td class="@(lowRow ? "font-bold text-rose-600" : "")">@Fmt.Num(i.Stock) <span class="text-xs text-stone-400">@Fmt.UnitName(i.Unit)</span></td>
+                            <td><Progress Value="@(i.MinStock == 0 ? 100 : i.Stock / (i.MinStock * 3) * 100)" Tone="@(lowRow ? "bg-rose-500" : i.Stock <= i.MinStock * 1.5 ? "bg-amber-500" : "bg-emerald-500")" /></td>
+                            <td class="text-stone-500">@Fmt.Num(i.MinStock)</td>
+                            <td class="text-stone-500">@(daily > 0 ? Fmt.Num(daily) : "—")</td>
+                            <td class="text-stone-500">@(daily > 0 ? $"{Fmt.Fa((int)(Math.Max(0, i.Stock) / daily))} روز" : "—")</td>
+                            <td>@Fmt.Money(i.CostPerUnit, false)</td>
+                            <td class="text-stone-500">@i.Supplier</td>
+                            <td>
+                                <div class="flex gap-1">
+                                    <button class="btn btn-success btn-sm" title="خرید / ورود" @onclick="() => OpenMove(i, StockMoveType.Purchase)"><Icon Name="arrow-down-to-line" Size="14" /></button>
+                                    <button class="btn btn-secondary btn-sm" title="ضایعات" @onclick="() => OpenMove(i, StockMoveType.Waste)"><Icon Name="trash-2" Size="14" /></button>
+                                    <button class="btn btn-secondary btn-sm" title="شمارش انبار" @onclick="() => OpenMove(i, StockMoveType.Adjust)"><Icon Name="clipboard-list" Size="14" /></button>
+                                    <button class="btn btn-ghost btn-sm" title="ویرایش" @onclick="() => editIng = CafeStore.Clone(i)"><Icon Name="pencil" Size="14" /></button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else if (tab == "reorder")
+{
+    <div class="card p-4">
+        @if (low.Count == 0) { <Empty IconName="check" Text="همه مواد به اندازه کافی موجود است" /> }
+        else
+        {
+            var bySupplier = low.GroupBy(i => i.Supplier == "" ? "بدون تأمین‌کننده" : i.Supplier);
+            <div class="mb-3 flex justify-end"><button class="btn btn-secondary btn-sm" @onclick="() => ExportReorder(low)"><Icon Name="download" Size="14" />خروجی CSV</button></div>
+            @foreach (var g in bySupplier)
+            {
+                <h3 class="mb-2 mt-3 font-bold">@g.Key</h3>
+                <table class="tbl">
+                    <thead><tr><th>ماده</th><th>موجودی</th><th>پیشنهاد خرید</th><th>هزینه تقریبی</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var i in g)
+                        {
+                            var need = Suggest(i);
+                            <tr>
+                                <td class="font-bold">@i.Name</td>
+                                <td class="text-rose-600">@Fmt.Num(i.Stock) @Fmt.UnitName(i.Unit)</td>
+                                <td>@Fmt.Num(need) @Fmt.UnitName(i.Unit)</td>
+                                <td>@Fmt.Money(need * i.CostPerUnit)</td>
+                                <td><button class="btn btn-success btn-sm" @onclick="() => OpenMove(i, StockMoveType.Purchase, need)"><Icon Name="arrow-down-to-line" Size="14" />ثبت خرید</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+            <div class="mt-4 text-left font-bold">جمع تقریبی: @Fmt.Money(low.Sum(i => Suggest(i) * i.CostPerUnit))</div>
+        }
+    </div>
+}
+else
+{
+    <div class="card p-4">
+        <div class="mb-3"><Tabs @bind-Value="logType" Items="@([("all", "همه"), ("Purchase", "خرید"), ("Sale", "مصرف فروش"), ("Waste", "ضایعات"), ("Adjust", "اصلاح")])" /></div>
+        <div class="scroll-thin overflow-x-auto">
+            <table class="tbl">
+                <thead><tr><th>زمان</th><th>ماده</th><th>نوع</th><th>مقدار</th><th>مبلغ</th><th>توضیح</th></tr></thead>
+                <tbody>
+                    @foreach (var m in S.StockMoves.Where(m => logType == "all" || m.Type.ToString() == logType).Take(250))
+                    {
+                        var ing = S.Ingredients.FirstOrDefault(i => i.Id == m.IngredientId);
+                        <tr>
+                            <td class="text-stone-500">@Fmt.JDateTime(m.At)</td>
+                            <td class="font-medium">@ing?.Name</td>
+                            <td><span class="badge @(m.Type switch { StockMoveType.Purchase => "badge-ok", StockMoveType.Waste => "badge-bad", StockMoveType.Sale => "badge-info", _ => "badge-plain" })">@Fmt.MoveName(m.Type)</span></td>
+                            <td dir="ltr" class="text-right @(m.Qty < 0 ? "text-rose-600" : "text-emerald-600")">@(m.Qty > 0 ? "+" : "")@Fmt.Num(m.Qty) @(ing == null ? "" : Fmt.UnitName(ing.Unit))</td>
+                            <td>@(m.Cost > 0 ? Fmt.Money(m.Cost, false) : "—")</td>
+                            <td class="text-stone-500">@m.Note</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@{ var mi = S.Ingredients.FirstOrDefault(i => i.Id == moveIng); }
+<Modal Open="mi != null" OnClose="() => moveIng = null">
+    <Title>@(moveType switch { StockMoveType.Purchase => "ثبت خرید", StockMoveType.Waste => "ثبت ضایعات", _ => "شمارش و اصلاح موجودی" }) · @mi?.Name</Title>
+    <ChildContent>
+        @if (mi != null)
+        {
+            <p class="mb-3 text-sm text-stone-500">موجودی فعلی: <b>@Fmt.Num(mi.Stock) @Fmt.UnitName(mi.Unit)</b></p>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">@(moveType == StockMoveType.Adjust ? "موجودی شمارش‌شده" : "مقدار")</label><NumberInput @bind-Value="moveQty" Suffix="@Fmt.UnitName(mi.Unit)" AutoFocus="true" /></div>
+                @if (moveType == StockMoveType.Purchase) { <div><label class="lbl">مبلغ کل خرید</label><NumberInput @bind-Value="moveCost" Suffix="ریال" /></div> }
+                <div class="sm:col-span-2"><label class="lbl">توضیح</label><input class="inp" @bind="moveNote" placeholder="@(moveType == StockMoveType.Waste ? "مثلاً تاریخ گذشته" : "")" /></div>
+            </div>
+            @if (moveType == StockMoveType.Purchase && moveQty > 0 && moveCost > 0)
+            {
+                <p class="mt-3 text-xs text-stone-500">قیمت هر @Fmt.UnitName(mi.Unit) در این خرید: @Fmt.Money(moveCost / moveQty) — میانگین قیمت ماده به‌روز می‌شود.</p>
+            }
+            @if (moveType == StockMoveType.Purchase) { <Toggle @bind-Checked="moveAsExpense" Label="به هزینه‌ها هم اضافه شود" /> }
+        }
+    </ChildContent>
+    <Footer><button class="btn btn-primary" @onclick="SaveMove">ثبت</button></Footer>
+</Modal>
+
+<Modal Open="editIng != null" OnClose="() => editIng = null">
+    <Title>ماده اولیه</Title>
+    <ChildContent>
+        @if (editIng != null)
+        {
+            var isNew = !S.Ingredients.Any(i => i.Id == editIng.Id);
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">نام</label><input class="inp" @bind="editIng.Name" /></div>
+                <div><label class="lbl">واحد</label><select class="inp" @bind="editIng.Unit"><option value="@Unit.G">گرم</option><option value="@Unit.Ml">میلی‌لیتر</option><option value="@Unit.Pcs">عدد</option></select></div>
+                @if (isNew) { <div><label class="lbl">موجودی اولیه</label><NumberInput Value="editIng.Stock" ValueChanged="v => editIng.Stock = v" /></div> }
+                <div><label class="lbl">حداقل موجودی (هشدار)</label><NumberInput Value="editIng.MinStock" ValueChanged="v => editIng.MinStock = v" /></div>
+                <div><label class="lbl">قیمت هر واحد</label><NumberInput Value="editIng.CostPerUnit" ValueChanged="v => editIng.CostPerUnit = (long)v" Suffix="ریال" /></div>
+                <div><label class="lbl">تأمین‌کننده</label><input class="inp" @bind="editIng.Supplier" /></div>
+            </div>
+            @if (!isNew) { <p class="mt-3 text-xs text-stone-400">برای تغییر موجودی از دکمه‌های خرید، ضایعات یا شمارش استفاده کنید تا در گردش انبار ثبت شود.</p> }
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Ingredients.Any(i => i.Id == editIng?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="DeleteIng"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="SaveIng">ذخیره</button>
+    </Footer>
+</Modal>
+
+@code {
+    string tab = "stock", q = "", logType = "all";
+    string? moveIng;
+    StockMoveType moveType;
+    double moveQty, moveCost;
+    string moveNote = "";
+    bool moveAsExpense = true;
+    Ingredient? editIng;
+
+    static double Suggest(Ingredient i) => Math.Ceiling(Math.Max(i.MinStock * 3 - Math.Max(0, i.Stock), i.MinStock));
+
+    void OpenMove(Ingredient i, StockMoveType t, double qty = 0)
+    {
+        moveIng = i.Id; moveType = t; moveQty = t == StockMoveType.Adjust ? Math.Max(0, i.Stock) : qty; moveCost = t == StockMoveType.Purchase ? qty * i.CostPerUnit : 0; moveNote = "";
+    }
+
+    void SaveMove()
+    {
+        var i = S.Ingredients.FirstOrDefault(x => x.Id == moveIng);
+        if (i == null) return;
+        if (moveType != StockMoveType.Adjust && moveQty <= 0) { Ses.Toast("مقدار را وارد کنید", "bad"); return; }
+        switch (moveType)
+        {
+            case StockMoveType.Purchase:
+                S.AddStockMove(i.Id, moveQty, moveType, moveNote == "" ? "خرید" : moveNote, (long)moveCost);
+                if (moveAsExpense && moveCost > 0) S.Upsert(new Expense { Title = $"خرید {i.Name}", Category = "مواد اولیه", Amount = (long)moveCost, Note = moveNote });
+                break;
+            case StockMoveType.Waste: S.AddStockMove(i.Id, -moveQty, moveType, moveNote); break;
+            default:
+                var diff = moveQty - i.Stock;
+                if (Math.Abs(diff) < 0.0001) { Ses.Toast("موجودی تغییری نکرد"); moveIng = null; return; }
+                S.AddStockMove(i.Id, diff, moveType, moveNote == "" ? "شمارش انبار" : moveNote); break;
+        }
+        moveIng = null; Ses.Toast("در انبار ثبت شد");
+    }
+
+    void SaveIng()
+    {
+        if (editIng == null || editIng.Name.Trim() == "") { Ses.Toast("نام را وارد کنید", "bad"); return; }
+        S.Upsert(editIng); editIng = null; Ses.Toast("ذخیره شد");
+    }
+    async Task DeleteIng()
+    {
+        if (editIng == null) return;
+        var used = S.Items.Where(i => i.Recipe.Any(r => r.IngredientId == editIng.Id)).Select(i => i.Name).ToList();
+        if (used.Count > 0) { Ses.Toast($"در دستور تهیه {string.Join("، ", used.Take(3))} استفاده شده", "bad"); return; }
+        if (!await Confirm($"{editIng.Name} حذف شود؟")) return;
+        S.Remove<Ingredient>(editIng.Id); editIng = null;
+    }
+
+    Task ExportReorder(List<Ingredient> low) => Download("reorder.csv", Fmt.Csv(
+        new[] { new object?[] { "ماده", "تأمین‌کننده", "موجودی", "واحد", "پیشنهاد خرید", "هزینه تقریبی (ریال)" } }
+        .Concat(low.Select(i => new object?[] { i.Name, i.Supplier, i.Stock, Fmt.UnitName(i.Unit), Suggest(i), (long)(Suggest(i) * i.CostPerUnit) }))));
+}

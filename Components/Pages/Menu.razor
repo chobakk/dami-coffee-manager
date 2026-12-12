@@ -1,0 +1,245 @@
+@page "/menu"
+@inherits CafePage
+@{
+    var qq = q.Trim();
+    var items = S.Items.Where(i => (cat == "all" || i.CategoryId == cat) && (qq == "" || i.Name.Contains(qq))).ToList();
+}
+<PageHeader Title="منو و دستور تهیه" Sub="@($"{Fmt.Fa(S.Items.Count)} آیتم در {Fmt.Fa(S.Categories.Count)} دسته · برای هر آیتم دستور تهیه بنویسید تا موجودی خودکار کم شود")">
+    <Tabs @bind-Value="tab" Items="@([("items", "آیتم‌ها"), ("cats", "دسته‌ها"), ("mods", "گزینه‌ها")])" />
+    @if (tab == "items") { <button class="btn btn-primary" @onclick="NewItem"><Icon Name="plus" Size="16" />آیتم جدید</button> }
+    @if (tab == "cats") { <button class="btn btn-primary" @onclick="() => editCat = new Category { Sort = S.Categories.Count + 1 }"><Icon Name="plus" Size="16" />دسته جدید</button> }
+    @if (tab == "mods") { <button class="btn btn-primary" @onclick="NewMod"><Icon Name="plus" Size="16" />گروه گزینه</button> }
+</PageHeader>
+
+@if (tab == "items")
+{
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+        <button class="chip @(cat == "all" ? "chip-on" : "")" @onclick='() => cat = "all"'>همه</button>
+        @foreach (var c in S.Categories) { <button class="chip @(cat == c.Id ? "chip-on" : "")" @onclick="() => cat = c.Id">@c.Emoji @c.Name</button> }
+        <div class="relative mr-auto w-full sm:w-60"><Icon Name="search" Size="16" Class="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" /><input class="inp pr-9" placeholder="جستجو" @bind="q" @bind:event="oninput" /></div>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        @foreach (var i in items)
+        {
+            var cost = Calc.ItemCost(i, S.Ingredients);
+            var margin = i.Price == 0 ? 0 : (i.Price - cost) / i.Price * 100;
+            var (can, lim) = Calc.CanMake(i, S.Ingredients);
+            <div class="card flex flex-col p-4 @(i.Available ? "" : "opacity-60")">
+                <div class="flex items-start gap-3">
+                    <div class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-stone-100 text-2xl dark:bg-white/5">@i.Emoji</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5"><span class="truncate font-bold">@i.Name</span>@if (i.Popular) { <Icon Name="sparkles" Size="14" Class="text-amber-500" /> }</div>
+                        <div class="text-xs text-stone-400">@(S.Categories.FirstOrDefault(c => c.Id == i.CategoryId)?.Name) · @(i.Station == Station.Bar ? "بار" : "آشپزخانه")</div>
+                    </div>
+                    <Toggle Checked="i.Available" CheckedChanged="v => SetAvailable(i, v)" />
+                </div>
+                <div class="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+                    <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">قیمت</div><div class="mt-0.5 font-bold">@Fmt.Money(i.Price, false)</div></div>
+                    <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">بهای تمام‌شده</div><div class="mt-0.5 font-bold">@(i.Recipe.Count == 0 ? "—" : Fmt.Money(cost, false))</div></div>
+                    <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">سود</div><div class="mt-0.5 font-bold @(margin >= 60 ? "text-emerald-600" : margin >= 40 ? "text-amber-600" : "text-rose-600")">@(i.Recipe.Count == 0 ? "—" : Fmt.Pct(margin))</div></div>
+                </div>
+                <div class="mt-2 text-xs @(can is 0 ? "text-rose-600" : can is < 10 ? "text-amber-600" : "text-stone-400")">
+                    @if (i.Recipe.Count == 0) { <span>دستور تهیه ثبت نشده</span> }
+                    else if (can is 0) { <span>ناموجود · @lim?.Name تمام شده</span> }
+                    else { <span>با موجودی فعلی: @Fmt.Fa(can ?? 0) عدد (محدودیت: @lim?.Name)</span> }
+                </div>
+                <div class="mt-3 flex gap-1.5 border-t border-stone-100 pt-3 dark:border-white/5">
+                    <button class="btn btn-secondary btn-sm flex-1" @onclick="() => EditItem(i)"><Icon Name="pencil" Size="14" />ویرایش و دستور تهیه</button>
+                    <button class="btn btn-ghost btn-sm" title="کپی" @onclick="() => Duplicate(i)"><Icon Name="copy" Size="14" /></button>
+                </div>
+            </div>
+        }
+    </div>
+    @if (items.Count == 0) { <Empty IconName="coffee" Text="آیتمی پیدا نشد" /> }
+}
+else if (tab == "cats")
+{
+    <div class="card divide-y divide-stone-100 dark:divide-white/5">
+        @foreach (var c in S.Categories)
+        {
+            <div class="flex items-center gap-3 p-4">
+                <div class="grid h-10 w-10 place-items-center rounded-xl text-xl" style="background:@(c.Color)22">@c.Emoji</div>
+                <div class="flex-1"><div class="font-bold">@c.Name</div><div class="text-xs text-stone-400">@Fmt.Fa(S.Items.Count(i => i.CategoryId == c.Id)) آیتم</div></div>
+                <button class="btn btn-ghost btn-sm" @onclick="() => editCat = CafeStore.Clone(c)"><Icon Name="pencil" Size="14" /></button>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        @foreach (var g in S.Modifiers)
+        {
+            <div class="card p-4">
+                <div class="mb-2 flex items-center justify-between">
+                    <span class="font-bold">@g.Name</span>
+                    <div class="flex gap-1">
+                        @if (g.Required) { <span class="badge badge-warn">اجباری</span> }
+                        <span class="badge badge-plain">@(g.Multi ? "چندانتخابی" : "تک‌انتخابی")</span>
+                    </div>
+                </div>
+                @foreach (var o in g.Options) { <div class="flex justify-between py-0.5 text-sm"><span>@o.Name</span><span class="text-stone-500">@(o.Price == 0 ? "رایگان" : "+" + Fmt.Money(o.Price, false))</span></div> }
+                <div class="mt-2 text-xs text-stone-400">روی @Fmt.Fa(S.Items.Count(i => i.ModifierGroupIds.Contains(g.Id))) آیتم</div>
+                <button class="btn btn-secondary btn-sm mt-3 w-full" @onclick="() => editMod = CafeStore.Clone(g)"><Icon Name="pencil" Size="14" />ویرایش</button>
+            </div>
+        }
+    </div>
+}
+
+@* ---------- item editor with recipe ---------- *@
+<Modal Open="editItem != null" OnClose="() => editItem = null" Wide="true">
+    <Title>@(S.Items.Any(i => i.Id == editItem?.Id) ? "ویرایش آیتم" : "آیتم جدید")</Title>
+    <ChildContent>
+        @if (editItem != null)
+        {
+            var cost = Calc.ItemCost(editItem, S.Ingredients);
+            <div class="grid gap-3 sm:grid-cols-[80px_1fr_1fr]">
+                <div><label class="lbl">آیکن</label><input class="inp text-center text-xl" @bind="editItem.Emoji" maxlength="4" /></div>
+                <div><label class="lbl">نام</label><input class="inp" @bind="editItem.Name" /></div>
+                <div><label class="lbl">قیمت فروش</label><NumberInput Value="editItem.Price" ValueChanged="v => editItem.Price = (long)v" Suffix="ریال" /></div>
+                <div class="sm:col-span-2"><label class="lbl">دسته</label>
+                    <select class="inp" @bind="editItem.CategoryId">@foreach (var c in S.Categories) { <option value="@c.Id">@c.Emoji @c.Name</option> }</select></div>
+                <div><label class="lbl">محل تهیه</label>
+                    <select class="inp" @bind="editItem.Station"><option value="@Station.Bar">بار</option><option value="@Station.Kitchen">آشپزخانه</option></select></div>
+                <div class="sm:col-span-3"><label class="lbl">توضیح (در منوی مشتری)</label><input class="inp" @bind="editItem.Description" /></div>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-5">
+                <Toggle @bind-Checked="editItem.Available" Label="موجود برای فروش" />
+                <Toggle @bind-Checked="editItem.Popular" Label="پرطرفدار" />
+            </div>
+
+            <div class="mt-5 rounded-2xl bg-stone-50 p-4 dark:bg-white/5">
+                <div class="mb-3 flex items-center justify-between">
+                    <h4 class="font-bold">دستور تهیه (برای هر عدد)</h4>
+                    <span class="text-xs text-stone-500">با هر فروش این مقادیر از انبار کم می‌شود</span>
+                </div>
+                @foreach (var r in editItem.Recipe.ToList())
+                {
+                    var ing = S.Ingredients.FirstOrDefault(x => x.Id == r.IngredientId);
+                    <div class="mb-2 grid grid-cols-[1fr_120px_110px_auto] items-center gap-2">
+                        <select class="inp" @bind="r.IngredientId">@foreach (var x in S.Ingredients) { <option value="@x.Id">@x.Name</option> }</select>
+                        <NumberInput Value="r.Qty" ValueChanged="v => r.Qty = v" Suffix="@(ing == null ? "" : Fmt.UnitName(ing.Unit))" />
+                        <span class="text-left text-xs text-stone-500">@(ing == null ? "" : Fmt.Money(r.Qty * ing.CostPerUnit))</span>
+                        <button class="btn btn-ghost btn-sm text-rose-600" @onclick="() => editItem.Recipe.Remove(r)"><Icon Name="trash-2" Size="14" /></button>
+                    </div>
+                }
+                <button class="btn btn-secondary btn-sm" @onclick="AddRecipeLine"><Icon Name="plus" Size="14" />افزودن ماده اولیه</button>
+                <div class="mt-4 grid grid-cols-3 gap-2 text-center text-sm">
+                    <div class="rounded-xl bg-white p-2 dark:bg-white/5"><div class="text-xs text-stone-400">بهای تمام‌شده</div><div class="font-bold">@Fmt.Money(cost)</div></div>
+                    <div class="rounded-xl bg-white p-2 dark:bg-white/5"><div class="text-xs text-stone-400">سود هر عدد</div><div class="font-bold">@Fmt.Money(editItem.Price - cost)</div></div>
+                    <div class="rounded-xl bg-white p-2 dark:bg-white/5"><div class="text-xs text-stone-400">حاشیه سود</div><div class="font-bold">@Fmt.Pct(editItem.Price == 0 ? 0 : (editItem.Price - cost) / editItem.Price * 100)</div></div>
+                </div>
+            </div>
+
+            <div class="mt-5">
+                <h4 class="mb-2 font-bold">گزینه‌های قابل انتخاب</h4>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (var g in S.Modifiers)
+                    {
+                        var on = editItem.ModifierGroupIds.Contains(g.Id);
+                        <button class="chip @(on ? "chip-on" : "")" @onclick="() => { if (on) editItem.ModifierGroupIds.Remove(g.Id); else editItem.ModifierGroupIds.Add(g.Id); }">@g.Name</button>
+                    }
+                </div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Items.Any(i => i.Id == editItem?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="DeleteItem"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="SaveItem">ذخیره</button>
+    </Footer>
+</Modal>
+
+<Modal Open="editCat != null" OnClose="() => editCat = null">
+    <Title>دسته‌بندی</Title>
+    <ChildContent>
+        @if (editCat != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-[80px_1fr_100px]">
+                <div><label class="lbl">آیکن</label><input class="inp text-center text-xl" @bind="editCat.Emoji" /></div>
+                <div><label class="lbl">نام</label><input class="inp" @bind="editCat.Name" /></div>
+                <div><label class="lbl">رنگ</label><input class="inp p-1" type="color" @bind="editCat.Color" /></div>
+                <div><label class="lbl">ترتیب</label><NumberInput Value="editCat.Sort" ValueChanged="v => editCat.Sort = (int)v" /></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Categories.Any(c => c.Id == editCat?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="DeleteCat"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="SaveCat">ذخیره</button>
+    </Footer>
+</Modal>
+
+<Modal Open="editMod != null" OnClose="() => editMod = null">
+    <Title>گروه گزینه</Title>
+    <ChildContent>
+        @if (editMod != null)
+        {
+            <div><label class="lbl">نام گروه</label><input class="inp" @bind="editMod.Name" placeholder="مثلاً نوع شیر" /></div>
+            <div class="mt-3 flex gap-5"><Toggle @bind-Checked="editMod.Multi" Label="چند انتخابی" /><Toggle @bind-Checked="editMod.Required" Label="انتخاب اجباری" /></div>
+            <h4 class="mb-2 mt-4 text-sm font-bold">گزینه‌ها</h4>
+            @foreach (var o in editMod.Options.ToList())
+            {
+                <div class="mb-2 grid grid-cols-[1fr_150px_auto] gap-2">
+                    <input class="inp" @bind="o.Name" placeholder="نام" />
+                    <NumberInput Value="o.Price" ValueChanged="v => o.Price = (long)v" Suffix="ریال" Placeholder="رایگان" />
+                    <button class="btn btn-ghost btn-sm text-rose-600" @onclick="() => editMod.Options.Remove(o)"><Icon Name="trash-2" Size="14" /></button>
+                </div>
+            }
+            <button class="btn btn-secondary btn-sm" @onclick="() => editMod.Options.Add(new())"><Icon Name="plus" Size="14" />گزینه</button>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Modifiers.Any(m => m.Id == editMod?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="DeleteMod"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="SaveMod">ذخیره</button>
+    </Footer>
+</Modal>
+
+@code {
+    string tab = "items", cat = "all", q = "";
+    MenuItem? editItem;
+    Category? editCat;
+    ModifierGroup? editMod;
+
+    void NewItem() => editItem = new MenuItem { CategoryId = cat != "all" ? cat : S.Categories.FirstOrDefault()?.Id ?? "", Sort = S.Items.Count + 1 };
+    void EditItem(MenuItem i) => editItem = CafeStore.Clone(i);
+    void NewMod() => editMod = new ModifierGroup { Options = [new()] };
+    void AddRecipeLine() { if (S.Ingredients.Count > 0) editItem!.Recipe.Add(new RecipeLine { IngredientId = S.Ingredients[0].Id }); }
+    void SetAvailable(MenuItem i, bool v) { var c = CafeStore.Clone(i); c.Available = v; S.Upsert(c); }
+    void Duplicate(MenuItem i) { var c = CafeStore.Clone(i); c.Id = NewId.Make(); c.Name += " (کپی)"; c.Sort = S.Items.Count + 1; S.Upsert(c); Ses.Toast("کپی ساخته شد"); }
+
+    void SaveItem()
+    {
+        if (editItem == null) return;
+        if (editItem.Name.Trim() == "" || editItem.Price <= 0) { Ses.Toast("نام و قیمت را وارد کنید", "bad"); return; }
+        editItem.Recipe = editItem.Recipe.Where(r => r.Qty > 0).GroupBy(r => r.IngredientId).Select(g => new RecipeLine { IngredientId = g.Key, Qty = g.Sum(x => x.Qty) }).ToList();
+        S.Upsert(editItem); editItem = null; Ses.Toast("آیتم ذخیره شد");
+    }
+    async Task DeleteItem()
+    {
+        if (editItem == null || !await Confirm($"«{editItem.Name}» از منو حذف شود؟")) return;
+        S.Remove<MenuItem>(editItem.Id); editItem = null;
+    }
+    void SaveCat()
+    {
+        if (editCat == null || editCat.Name.Trim() == "") return;
+        S.Upsert(editCat); editCat = null;
+    }
+    async Task DeleteCat()
+    {
+        if (editCat == null) return;
+        if (S.Items.Any(i => i.CategoryId == editCat.Id)) { Ses.Toast("اول آیتم‌های این دسته را جابه‌جا کنید", "bad"); return; }
+        if (!await Confirm("این دسته حذف شود؟")) return;
+        S.Remove<Category>(editCat.Id); editCat = null;
+    }
+    void SaveMod()
+    {
+        if (editMod == null || editMod.Name.Trim() == "") return;
+        editMod.Options = editMod.Options.Where(o => o.Name.Trim() != "").ToList();
+        S.Upsert(editMod); editMod = null;
+    }
+    async Task DeleteMod()
+    {
+        if (editMod == null || !await Confirm("این گروه گزینه حذف شود؟")) return;
+        foreach (var i in S.Items.Where(i => i.ModifierGroupIds.Contains(editMod.Id)).ToList()) { var c = CafeStore.Clone(i); c.ModifierGroupIds.Remove(editMod.Id); S.Upsert(c); }
+        S.Remove<ModifierGroup>(editMod.Id); editMod = null;
+    }
+}

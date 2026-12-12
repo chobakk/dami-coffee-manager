@@ -1,0 +1,73 @@
+@inherits CafePage
+@{ var job = Ses.Print; }
+<div id="print-area" dir="rtl" style="font-family:Vazirmatn,sans-serif">
+    @if (job is null) { }
+    else if (job.Kind == "price-menu") { <PriceMenuSheet /> }
+    else if (job.Kind == "cost-sheet") { <CostSheet /> }
+    else if (job.Kind == "shift" && S.Shifts.FirstOrDefault(x => x.Id == job.Id) is { } sh)
+    {
+        <div style="width:72mm;font-size:12px;line-height:1.7">
+            <div style="text-align:center;font-weight:800;font-size:15px">@Set.CafeName</div>
+            <div style="text-align:center">گزارش بستن شیفت صندوق</div><hr style="border-top:1px dashed #000" />
+            @Row("شروع", Fmt.JDateTime(sh.OpenedAt))
+            @if (sh.ClosedAt is { } c) { @Row("پایان", Fmt.JDateTime(c)) }
+            @Row("موجودی اول شیفت", Fmt.Money(sh.OpeningCash))
+            @Row("نقد مورد انتظار", Fmt.Money(sh.ExpectedCash ?? 0))
+            @Row("نقد شمارش‌شده", Fmt.Money(sh.CountedCash ?? 0))
+            @Row("مغایرت", Fmt.Money((sh.CountedCash ?? 0) - (sh.ExpectedCash ?? 0)), true)
+            @if (sh.Note != "") { <div>یادداشت: @sh.Note</div> }
+        </div>
+    }
+    else if (S.Orders.FirstOrDefault(x => x.Id == job.Id) is { } o)
+    {
+        var table = S.Tables.FirstOrDefault(t => t.Id == o.TableId);
+        <div style="width:72mm;font-size:12px;line-height:1.7">
+            @if (job.Kind == "kitchen")
+            {
+                <div style="text-align:center;font-weight:800;font-size:18px">سفارش #@Fmt.Fa(o.Number)</div>
+                <div style="text-align:center">@Fmt.TypeName(o.Type)@(table != null ? $" · {table.Name}" : "") · @Fmt.JDateTime(o.CreatedAt)</div><hr style="border-top:1px dashed #000" />
+                @foreach (var l in o.Lines)
+                {
+                    <div style="margin-bottom:4px">
+                        <div style="font-weight:800;font-size:15px">@Fmt.Fa(l.Qty) × @l.Name</div>
+                        @if (l.Modifiers.Count > 0) { <div>+ @string.Join("، ", l.Modifiers.Select(m => m.Name))</div> }
+                        @if (l.Note != "") { <div>⚠ @l.Note</div> }
+                    </div>
+                }
+                @if (o.Note != "") { <hr style="border-top:1px dashed #000" /><div>یادداشت: @o.Note</div> }
+            }
+            else
+            {
+                var t = Calc.OrderTotals(o, Set);
+                var cust = S.Customers.FirstOrDefault(c => c.Id == o.CustomerId);
+                <div style="text-align:center;font-weight:800;font-size:16px">@Set.CafeName</div>
+                <div style="text-align:center;font-size:11px">@Set.Address<br />@Set.Phone</div><hr style="border-top:1px dashed #000" />
+                @Row($"فاکتور #{Fmt.Fa(o.Number)}", Fmt.JDateTime(o.PaidAt ?? o.CreatedAt))
+                @Row(Fmt.TypeName(o.Type), table?.Name ?? "")
+                @if (cust != null) { @Row("مشتری", cust.Name) }
+                @if (o.Address != "") { <div>آدرس: @o.Address</div> }
+                <hr style="border-top:1px dashed #000" />
+                @foreach (var l in o.Lines)
+                {
+                    @Row($"{Fmt.Fa(l.Qty)} × {l.Name}", Fmt.Money(l.Total, false))
+                    @if (l.Modifiers.Count > 0) { <div style="font-size:10px;color:#444">@string.Join("، ", l.Modifiers.Select(m => m.Name))</div> }
+                }
+                <hr style="border-top:1px dashed #000" />
+                @Row("جمع", Fmt.Money(t.Subtotal))
+                @if (t.Discount > 0) { @Row($"تخفیف {o.Discount?.Label}", "- " + Fmt.Money(t.Discount)) }
+                @if (t.Points > 0) { @Row("امتیاز باشگاه", "- " + Fmt.Money(t.Points)) }
+                @if (t.Service > 0) { @Row("سرویس", Fmt.Money(t.Service)) }
+                @if (t.Tax > 0) { @Row("مالیات بر ارزش افزوده", Fmt.Money(t.Tax)) }
+                @Row("مبلغ قابل پرداخت", Fmt.Money(t.Total), true)
+                @foreach (var p in o.Payments) { @Row(Fmt.PayName(p.Method), Fmt.Money(p.Amount)) }
+                <hr style="border-top:1px dashed #000" />
+                @if (Set.Wifi != "") { <div style="text-align:center">Wi-Fi: <span dir="ltr">@Set.Wifi</span></div> }
+                <div style="text-align:center">@Set.ReceiptFooter</div>
+                @if (Set.Instagram != "") { <div style="text-align:center" dir="ltr">@@@Set.Instagram</div> }
+            }
+        </div>
+    }
+</div>
+@code {
+    static RenderFragment Row(string a, string b, bool bold = false) => @<div style="display:flex;justify-content:space-between;font-weight:@(bold ? 800 : 400);font-size:@(bold ? 14 : 12)px"><span>@a</span><span>@b</span></div>;
+}

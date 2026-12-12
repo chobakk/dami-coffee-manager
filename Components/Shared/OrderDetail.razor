@@ -1,0 +1,108 @@
+@inherits CafePage
+@if (OrderId != null && S.Orders.FirstOrDefault(x => x.Id == OrderId) is { } o)
+{
+    var t = Calc.OrderTotals(o, Set);
+    var table = S.Tables.FirstOrDefault(x => x.Id == o.TableId);
+    var customer = S.Customers.FirstOrDefault(x => x.Id == o.CustomerId);
+    var staff = S.Staff.FirstOrDefault(x => x.Id == o.StaffId);
+    var others = S.Orders.Where(x => x.Status == OrderStatus.Open && x.Id != o.Id).ToList();
+    <Modal Open OnClose="OnClose" Wide>
+        <Title><span class="flex items-center gap-2">سفارش #@Fmt.Fa(o.Number) <StatusBadge Order="o" /></span></Title>
+        <ChildContent>
+            <div class="grid gap-5 md:grid-cols-2">
+                <div class="space-y-2 text-sm">
+                    @Row("نوع", Fmt.TypeName(o.Type))
+                    @if (table != null) { @Row("میز", $"{table.Name} ({table.Zone})") }
+                    @if (o.Address != "") { @Row("آدرس", o.Address) }
+                    @Row("ثبت", Fmt.JDateTime(o.CreatedAt))
+                    @if (o.PaidAt is { } pa) { @Row("پرداخت", Fmt.JDateTime(pa)) }
+                    @Row("وضعیت بار", Fmt.KitchenName(o.Kitchen))
+                    @if (customer != null) { @Row("مشتری", $"{customer.Name} · {Fmt.Fa(customer.Phone)}") }
+                    @if (staff != null) { @Row("ثبت‌کننده", staff.Name) }
+                    @if (o.Note != "") { @Row("یادداشت", o.Note) }
+                    @if (o.Status == OrderStatus.Open)
+                    {
+                        <div class="space-y-2 rounded-2xl bg-stone-50 p-3 dark:bg-white/5">
+                            <div class="text-xs font-semibold text-stone-500">جابجایی / ادغام</div>
+                            <select class="inp" value="@(o.TableId ?? "")" @onchange="e => MoveTable(o, e.Value?.ToString())">
+                                <option value="">بدون میز</option>
+                                @foreach (var tb in S.Tables) { <option value="@tb.Id">انتقال به @tb.Name</option> }
+                            </select>
+                            @if (others.Count > 0)
+                            {
+                                <div class="flex gap-2">
+                                    <select class="inp" @bind="mergeId">
+                                        <option value="">ادغام با سفارش…</option>
+                                        @foreach (var x in others) { <option value="@x.Id">#@Fmt.Fa(x.Number) @(S.Tables.FirstOrDefault(tb => tb.Id == x.TableId)?.Name)</option> }
+                                    </select>
+                                    <button class="btn btn-secondary" disabled="@(mergeId == "")" @onclick='() => { S.MergeOrders(o.Id, mergeId); mergeId = ""; Ses.Toast("سفارش‌ها ادغام شدند"); }'><Icon Name="merge" Size="16" /></button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div>
+                    <div class="divide-y divide-stone-100 rounded-2xl ring-1 ring-stone-100 dark:divide-white/5 dark:ring-white/5">
+                        @foreach (var l in o.Lines)
+                        {
+                            <div class="flex items-center gap-2 px-3 py-2 text-sm"><span>@l.Emoji</span>
+                                <div class="flex-1"><div>@Fmt.Fa(l.Qty) × @l.Name</div>@if (l.Modifiers.Count > 0) { <div class="text-xs text-stone-400">@string.Join("، ", l.Modifiers.Select(m => m.Name))</div> }</div>
+                                <span class="font-medium">@Fmt.Money(l.Total, false)</span></div>
+                        }
+                    </div>
+                    <div class="mt-3 space-y-1 text-sm">
+                        @Row("جمع", Fmt.Money(t.Subtotal))
+                        @if (t.Discount > 0) { @Row($"تخفیف ({o.Discount?.Label})", "- " + Fmt.Money(t.Discount)) }
+                        @if (t.Points > 0) { @Row("امتیاز", "- " + Fmt.Money(t.Points)) }
+                        @if (t.Service > 0) { @Row("سرویس", Fmt.Money(t.Service)) }
+                        @if (t.Tax > 0) { @Row("مالیات", Fmt.Money(t.Tax)) }
+                        <div class="flex justify-between border-t border-stone-100 pt-2 text-base font-black dark:border-white/5"><span>مبلغ کل</span><span>@Fmt.Money(t.Total)</span></div>
+                        @foreach (var p in o.Payments) { @Row(Fmt.PayName(p.Method), Fmt.Money(p.Amount)) }
+                    </div>
+                </div>
+            </div>
+        </ChildContent>
+        <Footer>
+            <button class="btn btn-secondary" @onclick='() => Ses.PrintDoc("kitchen", o.Id)'><Icon Name="chef-hat" Size="16" />فیش بار</button>
+            <button class="btn btn-secondary" @onclick='() => Ses.PrintDoc("receipt", o.Id)'><Icon Name="printer" Size="16" />چاپ فاکتور</button>
+            @if (o.Status != OrderStatus.Void) { <button class="btn btn-danger" @onclick="() => Void(o)"><Icon Name="ban" Size="16" />@(o.Status == OrderStatus.Paid ? "مرجوعی" : "ابطال")</button> }
+            @if (o.Status == OrderStatus.Open)
+            {
+                <a class="btn btn-secondary" href="@($"pos?order={o.Id}")"><Icon Name="pencil" Size="16" />ویرایش</a>
+                <button class="btn btn-success" @onclick="() => pay = true">پرداخت @Fmt.Money(t.Due)</button>
+            }
+        </Footer>
+    </Modal>
+    <PaymentModal Open="pay" Total="t.Due" HasCustomer="customer != null" OnClose="() => pay = false" OnPay="p => Pay(o, p)" />
+}
+@code {
+    [Parameter] public string? OrderId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    bool pay; string mergeId = "";
+
+    static RenderFragment Row(string k, string v) => @<div class="flex justify-between gap-3"><span class="text-stone-500">@k</span><span class="text-left">@v</span></div>;
+
+    void MoveTable(Order o, string? tableId)
+    {
+        var c = CafeStore.Clone(o);
+        c.TableId = string.IsNullOrEmpty(tableId) ? null : tableId;
+        if (c.TableId != null) c.Type = OrderType.DineIn;
+        S.UpdateOrder(c); Ses.Toast("میز تغییر کرد");
+    }
+
+    async Task Void(Order o)
+    {
+        var reason = await Prompt(o.Status == OrderStatus.Paid ? "دلیل مرجوعی/ابطال فاکتور پرداخت‌شده:" : "دلیل ابطال سفارش:");
+        if (reason == null) return;
+        S.VoidOrder(o.Id, reason == "" ? "بدون توضیح" : reason);
+        Ses.Toast("سفارش باطل شد", "info");
+        await OnClose.InvokeAsync();
+    }
+
+    void Pay(Order o, (List<Payment> Payments, bool Print) p)
+    {
+        S.PayOrder(o.Id, [.. o.Payments, .. p.Payments]);
+        pay = false; Ses.Toast("پرداخت ثبت شد");
+        if (p.Print) Ses.PrintDoc("receipt", o.Id);
+    }
+}

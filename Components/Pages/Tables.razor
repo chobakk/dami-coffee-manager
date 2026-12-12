@@ -1,0 +1,185 @@
+@page "/tables"
+@inherits CafePage
+@{
+    var zones = S.Tables.Select(t => t.Zone).Distinct().ToList();
+    var openByTable = S.Orders.Where(o => o.Status == OrderStatus.Open && o.TableId != null).GroupBy(o => o.TableId!).ToDictionary(g => g.Key, g => g.ToList());
+    var upcoming = S.Reservations.Where(r => r.Status == ReservationStatus.Booked && r.At >= DateTime.Now.AddHours(-1)).OrderBy(r => r.At).ToList();
+    var busy = openByTable.Count;
+}
+<PageHeader Title="میزها و رزرو" Sub="@($"{Fmt.Fa(busy)} میز مشغول از {Fmt.Fa(S.Tables.Count)} · {Fmt.Fa(upcoming.Count)} رزرو پیش رو")">
+    <button class="btn btn-secondary" @onclick="NewReservation"><Icon Name="calendar-plus" Size="16" />رزرو جدید</button>
+    @if (Ses.Can(Role.Admin)) { <button class="btn btn-primary" @onclick="NewTable"><Icon Name="plus" Size="16" />میز جدید</button> }
+</PageHeader>
+
+<div class="grid gap-5 xl:grid-cols-[1fr_340px]">
+    <div class="space-y-6">
+        @foreach (var z in zones)
+        {
+            <section>
+                <h2 class="mb-3 text-sm font-bold text-stone-500">@z</h2>
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+                    @foreach (var t in S.Tables.Where(x => x.Zone == z))
+                    {
+                        var orders = openByTable.GetValueOrDefault(t.Id) ?? [];
+                        var res = upcoming.FirstOrDefault(r => r.TableId == t.Id && r.At <= DateTime.Now.AddHours(2));
+                        var total = orders.Sum(o => Calc.OrderTotals(o, Set).Total);
+                        var state = orders.Count > 0 ? "busy" : res != null ? "res" : "free";
+                        <button class="card group relative flex flex-col items-start gap-1 p-4 text-right transition hover:-translate-y-0.5 hover:shadow-md @(state == "busy" ? "ring-2 ring-brand-500" : state == "res" ? "ring-2 ring-sky-400" : "")" @onclick="() => sel = t.Id">
+                            <div class="flex w-full items-center justify-between">
+                                <span class="text-lg font-extrabold">@t.Name</span>
+                                <span class="h-2.5 w-2.5 rounded-full @(state == "busy" ? "bg-brand-500 animate-pulse" : state == "res" ? "bg-sky-400" : "bg-emerald-500")"></span>
+                            </div>
+                            <span class="flex items-center gap-1 text-xs text-stone-400"><Icon Name="users" Size="12" />@Fmt.Fa(t.Seats) نفر</span>
+                            @if (state == "busy")
+                            {
+                                <span class="mt-2 text-sm font-bold text-brand-700 dark:text-brand-300">@Fmt.Money(total)</span>
+                                <span class="text-xs text-stone-400">@Fmt.Duration(Fmt.MinutesSince(orders.Min(o => o.CreatedAt)))</span>
+                            }
+                            else if (res != null)
+                            {
+                                <span class="mt-2 text-xs font-medium text-sky-600">رزرو @res.Name · @Fmt.JTime(res.At)</span>
+                            }
+                            else { <span class="mt-2 text-xs text-emerald-600">آزاد</span> }
+                        </button>
+                    }
+                </div>
+            </section>
+        }
+        <div class="flex flex-wrap gap-4 text-xs text-stone-500">
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>آزاد</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-brand-500"></span>مشغول</span>
+            <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-sky-400"></span>رزرو تا ۲ ساعت آینده</span>
+        </div>
+    </div>
+
+    <div class="card h-fit p-4">
+        <h3 class="mb-3 flex items-center gap-2 font-bold"><Icon Name="calendar-clock" Size="18" />رزروها</h3>
+        @if (upcoming.Count == 0) { <Empty IconName="calendar-plus" Text="رزروی ثبت نشده" /> }
+        @foreach (var r in upcoming)
+        {
+            <div class="mb-2 rounded-xl bg-stone-50 p-3 text-sm dark:bg-white/5">
+                <div class="flex items-center justify-between">
+                    <span class="font-bold">@r.Name</span>
+                    <span class="badge badge-info">@(S.Tables.FirstOrDefault(t => t.Id == r.TableId)?.Name)</span>
+                </div>
+                <div class="mt-1 text-xs text-stone-500">@Fmt.JDateTime(r.At) · @Fmt.Fa(r.Guests) نفر @if (r.Phone != "") { <span dir="ltr"> · @Fmt.Fa(r.Phone)</span> }</div>
+                @if (r.Note != "") { <div class="mt-1 text-xs text-stone-400">@r.Note</div> }
+                <div class="mt-2 flex gap-1.5">
+                    <button class="btn btn-success btn-sm" @onclick="() => Seat(r)"><Icon Name="check" Size="14" />نشستند</button>
+                    <button class="btn btn-ghost btn-sm" @onclick="() => EditRes(r)"><Icon Name="pencil" Size="14" /></button>
+                    <button class="btn btn-ghost btn-sm text-rose-600" @onclick="() => Cancel(r)"><Icon Name="ban" Size="14" />لغو</button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@{ var st = S.Tables.FirstOrDefault(t => t.Id == sel); var stOrders = st == null ? [] : openByTable.GetValueOrDefault(st.Id) ?? []; }
+<Modal Open="st != null" OnClose="() => sel = null">
+    <Title>@st?.Name <span class="text-sm font-normal text-stone-400">· @st?.Zone</span></Title>
+    <ChildContent>
+        @if (stOrders.Count == 0) { <p class="py-4 text-center text-sm text-stone-500">این میز آزاد است.</p> }
+        @foreach (var o in stOrders)
+        {
+            <div class="mb-3 rounded-xl bg-stone-50 p-3 dark:bg-white/5">
+                <div class="mb-2 flex items-center justify-between text-sm"><span class="font-bold">سفارش #@Fmt.Fa(o.Number)</span><span class="text-stone-400">@Fmt.JTime(o.CreatedAt)</span></div>
+                @foreach (var l in o.Lines) { <div class="flex justify-between text-sm"><span>@l.Emoji @l.Name × @Fmt.Fa(l.Qty)</span><span>@Fmt.Money(l.Total, false)</span></div> }
+                <div class="mt-2 flex items-center justify-between border-t border-stone-200 pt-2 dark:border-white/10"><span class="font-bold">@Fmt.Money(Calc.OrderTotals(o, Set).Total)</span>
+                    <button class="btn btn-secondary btn-sm" @onclick='() => Nav.NavigateTo($"pos?order={o.Id}")'><Icon Name="pencil" Size="14" />ادامه / تسویه</button></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (Ses.Can(Role.Admin)) {
+            <button class="btn btn-ghost ml-auto" @onclick="() => { editTable = CafeStore.Clone(st!); sel = null; }"><Icon Name="pencil" Size="16" />ویرایش میز</button>
+        }
+        <button class="btn btn-secondary" @onclick="() => { NewReservation(); editRes!.TableId = st!.Id; sel = null; }"><Icon Name="calendar-plus" Size="16" />رزرو</button>
+        <button class="btn btn-primary" @onclick='() => Nav.NavigateTo($"pos?table={st!.Id}")'><Icon Name="plus" Size="16" />سفارش جدید</button>
+    </Footer>
+</Modal>
+
+<Modal Open="editTable != null" OnClose="() => editTable = null">
+    <Title>@(S.Tables.Any(t => t.Id == editTable?.Id) ? "ویرایش میز" : "میز جدید")</Title>
+    <ChildContent>
+        @if (editTable != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">نام</label><input class="inp" @bind="editTable.Name" placeholder="مثلاً میز ۱۴" /></div>
+                <div><label class="lbl">بخش</label><input class="inp" list="zones" @bind="editTable.Zone" /><datalist id="zones">@foreach (var z in zones) { <option value="@z" /> }</datalist></div>
+                <div><label class="lbl">ظرفیت (نفر)</label><NumberInput Value="editTable.Seats" ValueChanged="v => editTable.Seats = (int)v" /></div>
+                <div><label class="lbl">ترتیب</label><NumberInput Value="editTable.Sort" ValueChanged="v => editTable.Sort = (int)v" /></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Tables.Any(t => t.Id == editTable?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="DeleteTable"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="SaveTable">ذخیره</button>
+    </Footer>
+</Modal>
+
+<Modal Open="editRes != null" OnClose="() => editRes = null">
+    <Title>رزرو میز</Title>
+    <ChildContent>
+        @if (editRes != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">نام مهمان</label><input class="inp" @bind="editRes.Name" /></div>
+                <div><label class="lbl">تلفن</label><input class="inp" dir="ltr" @bind="editRes.Phone" /></div>
+                <div><label class="lbl">میز</label>
+                    <select class="inp" @bind="editRes.TableId">@foreach (var t in S.Tables) { <option value="@t.Id">@t.Name (@Fmt.Fa(t.Seats) نفر)</option> }</select></div>
+                <div><label class="lbl">تعداد نفرات</label><NumberInput Value="editRes.Guests" ValueChanged="v => editRes.Guests = (int)v" /></div>
+                <div><label class="lbl">روز</label>
+                    <select class="inp" @bind="resDay">@for (var d = 0; d < 14; d++) { var day = DateTime.Today.AddDays(d); <option value="@d">@(d == 0 ? "امروز" : d == 1 ? "فردا" : Fmt.JFull(day))</option> }</select></div>
+                <div><label class="lbl">ساعت</label><input class="inp" type="time" dir="ltr" @bind="resTime" /></div>
+                <div class="sm:col-span-2"><label class="lbl">یادداشت</label><input class="inp" @bind="editRes.Note" placeholder="تولد، کنار پنجره…" /></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer><button class="btn btn-primary" @onclick="SaveRes">ثبت رزرو</button></Footer>
+</Modal>
+
+@code {
+    string? sel;
+    CafeTable? editTable;
+    Reservation? editRes;
+    int resDay;
+    TimeOnly resTime = new(19, 0);
+    void NewTable() => editTable = new CafeTable { Zone = S.Tables.LastOrDefault()?.Zone ?? "سالن", Sort = S.Tables.Count + 1 };
+
+    void NewReservation()
+    {
+        editRes = new Reservation { TableId = S.Tables.FirstOrDefault()?.Id ?? "" };
+        resDay = 0; resTime = new(Math.Min(23, DateTime.Now.Hour + 1), 0);
+    }
+
+    void SaveRes()
+    {
+        if (editRes == null) return;
+        if (editRes.Name.Trim() == "") { Ses.Toast("نام مهمان را وارد کنید", "bad"); return; }
+        editRes.At = DateTime.Today.AddDays(resDay) + resTime.ToTimeSpan();
+        S.Upsert(editRes); editRes = null; Ses.Toast("رزرو ثبت شد");
+    }
+
+    void EditRes(Reservation r) { editRes = CafeStore.Clone(r); resDay = Math.Max(0, (r.At.Date - DateTime.Today).Days); resTime = TimeOnly.FromDateTime(r.At); }
+    void Seat(Reservation r) { r.Status = ReservationStatus.Seated; S.Upsert(r); Nav.NavigateTo($"pos?table={r.TableId}"); }
+    async Task Cancel(Reservation r)
+    {
+        if (!await Confirm($"رزرو {r.Name} لغو شود؟")) return;
+        r.Status = ReservationStatus.Cancelled; S.Upsert(r); Ses.Toast("رزرو لغو شد");
+    }
+
+    void SaveTable()
+    {
+        if (editTable == null || editTable.Name.Trim() == "") { Ses.Toast("نام میز را وارد کنید", "bad"); return; }
+        if (editTable.Zone.Trim() == "") editTable.Zone = "سالن";
+        S.Upsert(editTable); editTable = null; Ses.Toast("میز ذخیره شد");
+    }
+
+    async Task DeleteTable()
+    {
+        if (editTable == null) return;
+        if (S.Orders.Any(o => o.Status == OrderStatus.Open && o.TableId == editTable.Id)) { Ses.Toast("این میز سفارش باز دارد", "bad"); return; }
+        if (!await Confirm($"{editTable.Name} حذف شود؟")) return;
+        S.Remove<CafeTable>(editTable.Id); editTable = null;
+    }
+}

@@ -1,0 +1,10 @@
+@page "/menu-sheets"
+@inherits CafePage
+<PageHeader Title="منوی قیمت و برگه بهای تمام‌شده" Sub="منوی قیمت برای مشتری، برگه هزینه فقط برای مدیریت">
+    <Tabs @bind-Value="tab" Items="@([("price", "منوی قیمت (مشتری)"), ("cost", "بهای تمام‌شده (داخلی)")])" />
+    <button class="btn btn-primary" @onclick='() => Ses.PrintDoc(tab == "price" ? "price-menu" : "cost-sheet", "")'><Icon Name="printer" Size="16" />چاپ / PDF</button>
+</PageHeader>
+<div class="card mx-auto max-w-4xl overflow-hidden">
+    @if (tab == "price") { <PriceMenuSheet /> } else { <CostSheet /> }
+</div>
+@code { string tab = "price"; }

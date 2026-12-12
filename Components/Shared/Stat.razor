@@ -1,0 +1,20 @@
+<div class="card flex items-start gap-4 p-4">
+    <div class="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md @Tones[Tone]"><Icon Name="@IconName" Size="20" /></div>
+    <div class="min-w-0">
+        <div class="text-sm text-stone-500 dark:text-stone-400">@Label</div>
+        <div class="mt-0.5 truncate text-xl font-extrabold tracking-tight">@Value</div>
+        @if (Sub != null) { <div class="mt-0.5 text-xs text-stone-400">@Sub</div> }
+    </div>
+</div>
+@code {
+    static readonly Dictionary<string, string> Tones = new()
+    {
+        ["brand"] = "from-brand-500 to-brand-700", ["emerald"] = "from-emerald-500 to-emerald-700", ["sky"] = "from-sky-500 to-sky-700",
+        ["rose"] = "from-rose-500 to-rose-700", ["violet"] = "from-violet-500 to-violet-700",
+    };
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public RenderFragment? Sub { get; set; }
+    [Parameter] public string IconName { get; set; } = "receipt";
+    [Parameter] public string Tone { get; set; } = "brand";
+}

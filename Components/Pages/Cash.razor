@@ -1,0 +1,100 @@
+@page "/cash"
+@inherits CafePage
+@{
+    var open = S.OpenShift;
+    var paid = open == null ? [] : S.Orders.Where(o => o.Status == OrderStatus.Paid && o.PaidAt >= open.OpenedAt).ToList();
+    var byPay = Stats.ByPayment(paid);
+    var cashIn = byPay.GetValueOrDefault(PayMethod.Cash);
+    var expected = (open?.OpeningCash ?? 0) + cashIn;
+    var total = paid.Sum(o => Calc.OrderTotals(o, Set).Total);
+}
+<PageHeader Title="صندوق و شیفت" Sub="@(open == null ? "صندوق بسته است" : $"شیفت باز از {Fmt.JTime(open.OpenedAt)} توسط {S.Staff.FirstOrDefault(s => s.Id == open.OpenedBy)?.Name}")" />
+
+@if (open == null)
+{
+    <div class="card mx-auto max-w-md p-6 text-center">
+        <div class="mx-auto mb-3 grid h-16 w-16 place-items-center rounded-2xl bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300"><Icon Name="lock" Size="28" /></div>
+        <h2 class="text-lg font-bold">باز کردن صندوق</h2>
+        <p class="mb-4 mt-1 text-sm text-stone-500">پول نقد داخل صندوق را بشمارید و وارد کنید.</p>
+        <NumberInput @bind-Value="opening" Suffix="ریال" Placeholder="موجودی اول شیفت" />
+        <button class="btn btn-primary btn-lg mt-4 w-full" @onclick="Start"><Icon Name="lock-open" Size="18" />شروع شیفت</button>
+    </div>
+}
+else
+{
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat Label="فروش این شیفت" Value="@Fmt.Money(total)" IconName="trending-up"><Sub>@Fmt.Fa(paid.Count) سفارش</Sub></Stat>
+        <Stat Label="نقد دریافتی" Value="@Fmt.Money(cashIn)" IconName="banknote" Tone="emerald" />
+        <Stat Label="کارتخوان و کارت‌به‌کارت" Value="@Fmt.Money(byPay.GetValueOrDefault(PayMethod.Card) + byPay.GetValueOrDefault(PayMethod.Transfer))" IconName="credit-card" Tone="sky" />
+        <Stat Label="نسیه" Value="@Fmt.Money(byPay.GetValueOrDefault(PayMethod.Credit))" IconName="hand-coins" Tone="rose" />
+    </div>
+    <div class="mt-5 grid gap-5 lg:grid-cols-2">
+        <div class="card p-5">
+            <h3 class="mb-4 font-bold">بستن صندوق</h3>
+            <div class="space-y-2 text-sm">
+                <div class="flex justify-between"><span class="text-stone-500">موجودی اول شیفت</span><span>@Fmt.Money(open.OpeningCash)</span></div>
+                <div class="flex justify-between"><span class="text-stone-500">+ فروش نقدی</span><span>@Fmt.Money(cashIn)</span></div>
+                <div class="flex justify-between border-t border-stone-100 pt-2 font-bold dark:border-white/5"><span>نقد مورد انتظار در صندوق</span><span>@Fmt.Money(expected)</span></div>
+            </div>
+            <div class="mt-4"><label class="lbl">نقد شمارش‌شده</label><NumberInput @bind-Value="counted" Suffix="ریال" /></div>
+            @if (counted > 0)
+            {
+                var diff = (long)counted - expected;
+                <div class="mt-2 rounded-xl p-3 text-sm font-bold @(diff == 0 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10" : diff > 0 ? "bg-sky-50 text-sky-700 dark:bg-sky-500/10" : "bg-rose-50 text-rose-700 dark:bg-rose-500/10")">
+                    @(diff == 0 ? "صندوق دقیقاً جور است ✓" : diff > 0 ? $"اضافه صندوق: {Fmt.Money(diff)}" : $"کسری صندوق: {Fmt.Money(-diff)}")
+                </div>
+            }
+            <div class="mt-3"><label class="lbl">یادداشت</label><input class="inp" @bind="note" /></div>
+            <button class="btn btn-dark btn-lg mt-4 w-full" @onclick="Close"><Icon Name="lock" Size="18" />بستن شیفت و چاپ گزارش</button>
+        </div>
+        <div class="card p-5">
+            <h3 class="mb-4 font-bold">پرفروش‌های این شیفت</h3>
+            @{ var top = Stats.TopItems(paid).Take(8).ToList(); }
+            @if (top.Count == 0) { <Empty IconName="coffee" Text="هنوز فروشی نداشته‌اید" /> }
+            @foreach (var t in top)
+            {
+                <div class="flex items-center gap-2 py-1.5 text-sm"><span>@t.Emoji</span><span class="flex-1">@t.Name</span><span class="text-stone-400">×@Fmt.Fa(t.Qty)</span><span class="w-28 text-left font-semibold">@Fmt.Money(t.Revenue, false)</span></div>
+            }
+        </div>
+    </div>
+}
+
+<div class="card mt-5 p-4">
+    <h3 class="mb-3 font-bold">شیفت‌های قبلی</h3>
+    @{ var closed = S.Shifts.Where(s => s.ClosedAt != null).OrderByDescending(s => s.ClosedAt).Take(30).ToList(); }
+    @if (closed.Count == 0) { <Empty IconName="vault" Text="هنوز شیفتی بسته نشده" /> }
+    else
+    {
+        <div class="scroll-thin overflow-x-auto">
+            <table class="tbl">
+                <thead><tr><th>روز</th><th>از</th><th>تا</th><th>باز / بست</th><th>مورد انتظار</th><th>شمارش</th><th>اختلاف</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var s in closed)
+                    {
+                        var d = (s.CountedCash ?? 0) - (s.ExpectedCash ?? 0);
+                        <tr>
+                            <td>@Fmt.JDate(s.OpenedAt)</td><td>@Fmt.JTime(s.OpenedAt)</td><td>@Fmt.JTime(s.ClosedAt!.Value)</td>
+                            <td class="text-stone-500">@(S.Staff.FirstOrDefault(x => x.Id == s.OpenedBy)?.Name) / @(S.Staff.FirstOrDefault(x => x.Id == s.ClosedBy)?.Name)</td>
+                            <td>@Fmt.Money(s.ExpectedCash ?? 0, false)</td><td>@Fmt.Money(s.CountedCash ?? 0, false)</td>
+                            <td class="font-bold @(d == 0 ? "text-emerald-600" : d > 0 ? "text-sky-600" : "text-rose-600")" dir="ltr">@Fmt.Money(d, false)</td>
+                            <td><button class="btn btn-ghost btn-sm" @onclick='() => Ses.PrintDoc("shift", s.Id)'><Icon Name="printer" Size="14" /></button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    double opening, counted;
+    string note = "";
+    void Start() { S.StartShift((long)opening, Ses.UserId!); opening = 0; Ses.Toast("صندوق باز شد"); }
+    async Task Close()
+    {
+        if (counted <= 0 && !await Confirm("مبلغ شمارش‌شده صفر است. ادامه می‌دهید؟")) return;
+        var s = S.CloseShift((long)counted, note, Ses.UserId!);
+        counted = 0; note = "";
+        if (s != null) { Ses.Toast("شیفت بسته شد"); Ses.PrintDoc("shift", s.Id); }
+    }
+}

@@ -1,0 +1,18 @@
+@using System.Globalization
+<div class="ltr" style="height:@(Height)px">
+    <svg viewBox="0 0 @W @Height" class="h-full w-full">
+        @{ var max = Math.Max(1, Data.Count == 0 ? 1 : Data.Max(d => d.Count)); var bw = W / (double)Math.Max(1, Data.Count); }
+        @for (int i = 0; i < Data.Count; i++)
+        {
+            var d = Data[i]; var h = (Height - 24) * d.Count / (double)max; var ratio = d.Count / (double)max;
+            <rect x="@F(i * bw + bw * .15)" y="@F(Height - 20 - h)" width="@F(bw * .7)" height="@F(h)" rx="5" fill="@(ratio > .75 ? "#bf5a1a" : ratio > .4 ? "#e48f42" : "#f3d0a6")"><title>ساعت @Fmt.Fa(d.Hour): @Fmt.Num(d.Count) سفارش</title></rect>
+            @AreaChart.T(i * bw + bw / 2, Height - 4, "middle", Fmt.Fa(d.Hour))
+        }
+    </svg>
+</div>
+@code {
+    [Parameter] public List<(int Hour, int Count)> Data { get; set; } = [];
+    [Parameter] public int Height { get; set; } = 220;
+    const int W = 500;
+    static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

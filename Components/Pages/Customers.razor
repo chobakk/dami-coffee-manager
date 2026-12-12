@@ -1,0 +1,164 @@
+@page "/customers"
+@inherits CafePage
+@{
+    var qq = Fmt.ToEn(q.Trim());
+    var list = S.Customers.Where(c => qq == "" || c.Name.Contains(qq) || Fmt.ToEn(c.Phone).Contains(qq))
+        .Where(c => filter == "all" || (filter == "debt" ? c.Balance > 0 : Calc.TierOf(c).Key == filter))
+        .OrderByDescending(c => c.TotalSpent).ToList();
+    var debt = S.Customers.Where(c => c.Balance > 0).Sum(c => c.Balance);
+    var md = Fmt.JShort(DateTime.Today)[..2];
+    var birthdays = S.Customers.Where(c => c.Birthday.Length >= 5 && Fmt.Fa(c.Birthday).Replace("-", "/").Contains("/" + md + "/")).ToList();
+}
+<PageHeader Title="مشتریان و باشگاه وفاداری" Sub="@($"{Fmt.Fa(S.Customers.Count)} مشتری · هر {Fmt.Money(Set.PointsPerAmount)} خرید = ۱ امتیاز")">
+    <button class="btn btn-secondary" @onclick="Export"><Icon Name="download" Size="16" />CSV</button>
+    <button class="btn btn-primary" @onclick="() => edit = new Customer()"><Icon Name="user-plus" Size="16" />مشتری جدید</button>
+</PageHeader>
+
+<div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    @foreach (var t in Calc.Tiers)
+    {
+        <Stat Label="@($"سطح {t.Name}")" Value="@Fmt.Fa(S.Customers.Count(c => Calc.TierOf(c).Key == t.Key))" IconName="crown" Tone="@(t.Key == "gold" ? "brand" : t.Key == "silver" ? "sky" : "violet")">
+            <Sub>@(t.Discount > 0 ? $"{Fmt.Fa(t.Discount)}٪ تخفیف · از {Fmt.Money(t.Min)}" : "سطح شروع")</Sub>
+        </Stat>
+    }
+    <Stat Label="طلب از مشتریان (نسیه)" Value="@Fmt.Money(debt)" IconName="hand-coins" Tone="rose" />
+</div>
+
+@if (birthdays.Count > 0)
+{
+    <div class="card mb-4 flex items-center gap-3 bg-gradient-to-l from-amber-50 to-white p-4 dark:from-amber-500/10 dark:to-transparent">
+        <Icon Name="gift" Size="20" Class="text-amber-600" />
+        <span class="text-sm">تولد این ماه: <b>@string.Join("، ", birthdays.Select(c => c.Name))</b></span>
+    </div>
+}
+
+<div class="card p-4">
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+        <Tabs @bind-Value="filter" Items="@([("all", "همه"), ("gold", "طلایی"), ("silver", "نقره‌ای"), ("bronze", "برنزی"), ("debt", "بدهکار")])" />
+        <div class="relative mr-auto w-full sm:w-64"><Icon Name="search" Size="16" Class="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" /><input class="inp pr-9" placeholder="نام یا موبایل" @bind="q" @bind:event="oninput" /></div>
+    </div>
+    @if (list.Count == 0) { <Empty IconName="users" Text="مشتری‌ای پیدا نشد" /> }
+    else
+    {
+        <div class="scroll-thin overflow-x-auto">
+            <table class="tbl">
+                <thead><tr><th>مشتری</th><th>موبایل</th><th>سطح</th><th>امتیاز</th><th>دفعات</th><th>کل خرید</th><th>نسیه</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in list)
+                    {
+                        var t = Calc.TierOf(c);
+                        <tr class="cursor-pointer hover:bg-stone-50 dark:hover:bg-white/5" @onclick="() => sel = c.Id">
+                            <td><div class="flex items-center gap-2"><span class="grid h-8 w-8 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">@c.Name.FirstOrDefault()</span><span class="font-bold">@c.Name</span></div></td>
+                            <td dir="ltr" class="text-right text-stone-500">@Fmt.Fa(c.Phone)</td>
+                            <td><span class="badge @t.Cls">@t.Name</span></td>
+                            <td>@Fmt.Fa(c.Points)</td>
+                            <td>@Fmt.Fa(c.Visits)</td>
+                            <td class="font-semibold">@Fmt.Money(c.TotalSpent, false)</td>
+                            <td class="@(c.Balance > 0 ? "font-bold text-rose-600" : "text-stone-400")">@(c.Balance > 0 ? Fmt.Money(c.Balance, false) : "—")</td>
+                            <td><Icon Name="pencil" Size="14" Class="text-stone-400" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@{ var sc = S.Customers.FirstOrDefault(c => c.Id == sel); }
+<Modal Open="sc != null" OnClose="() => sel = null" Wide="true">
+    <Title>@sc?.Name</Title>
+    <ChildContent>
+        @if (sc != null)
+        {
+            var t = Calc.TierOf(sc);
+            var next = Calc.Tiers.Reverse().FirstOrDefault(x => x.Min > sc.TotalSpent);
+            var orders = S.Orders.Where(o => o.CustomerId == sc.Id && o.Status == OrderStatus.Paid).OrderByDescending(o => o.PaidAt).ToList();
+            var fav = orders.SelectMany(o => o.Lines).GroupBy(l => l.Name).OrderByDescending(g => g.Sum(l => l.Qty)).Take(3).Select(g => g.Key).ToList();
+            <div class="grid gap-3 sm:grid-cols-4">
+                <div class="rounded-xl bg-stone-50 p-3 dark:bg-white/5"><div class="text-xs text-stone-400">سطح</div><span class="badge mt-1 @t.Cls">@t.Name</span></div>
+                <div class="rounded-xl bg-stone-50 p-3 dark:bg-white/5"><div class="text-xs text-stone-400">امتیاز</div><div class="font-bold">@Fmt.Fa(sc.Points) <span class="text-xs font-normal text-stone-400">(@Fmt.Money(sc.Points * Set.PointValue))</span></div></div>
+                <div class="rounded-xl bg-stone-50 p-3 dark:bg-white/5"><div class="text-xs text-stone-400">کل خرید</div><div class="font-bold">@Fmt.Money(sc.TotalSpent)</div></div>
+                <div class="rounded-xl bg-stone-50 p-3 dark:bg-white/5"><div class="text-xs text-stone-400">نسیه</div><div class="font-bold @(sc.Balance > 0 ? "text-rose-600" : "")">@Fmt.Money(sc.Balance)</div></div>
+            </div>
+            @if (next != null)
+            {
+                <div class="mt-3 text-xs text-stone-500">تا سطح @next.Name: @Fmt.Money(next.Min - sc.TotalSpent)</div>
+                <div class="mt-1"><Progress Value="@((double)sc.TotalSpent / next.Min * 100)" /></div>
+            }
+            @if (fav.Count > 0) { <p class="mt-3 text-sm">سفارش‌های محبوب: <b>@string.Join("، ", fav)</b></p> }
+            @if (sc.Balance > 0)
+            {
+                <div class="mt-4 flex items-end gap-2 rounded-xl bg-rose-50 p-3 dark:bg-rose-500/10">
+                    <div class="flex-1"><label class="lbl">تسویه نسیه</label><NumberInput @bind-Value="settle" Suffix="ریال" /></div>
+                    <button class="btn btn-secondary" @onclick="() => settle = sc.Balance">کل</button>
+                    <button class="btn btn-success" @onclick="() => Settle(sc)"><Icon Name="hand-coins" Size="16" />دریافت</button>
+                </div>
+            }
+            <h4 class="mb-2 mt-5 font-bold">آخرین سفارش‌ها</h4>
+            @if (orders.Count == 0) { <p class="text-sm text-stone-400">هنوز خریدی ثبت نشده.</p> }
+            <table class="tbl">
+                <tbody>
+                    @foreach (var o in orders.Take(8))
+                    {
+                        <tr><td>#@Fmt.Fa(o.Number)</td><td class="text-stone-500">@Fmt.JDateTime(o.PaidAt ?? o.CreatedAt)</td><td class="max-w-60 truncate text-stone-500">@string.Join("، ", o.Lines.Select(l => l.Name))</td><td class="font-semibold">@Fmt.Money(Calc.OrderTotals(o, Set).Total, false)</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-secondary" @onclick="() => { edit = CafeStore.Clone(sc!); sel = null; }"><Icon Name="pencil" Size="16" />ویرایش</button>
+    </Footer>
+</Modal>
+
+<Modal Open="edit != null" OnClose="() => edit = null">
+    <Title>@(S.Customers.Any(c => c.Id == edit?.Id) ? "ویرایش مشتری" : "مشتری جدید")</Title>
+    <ChildContent>
+        @if (edit != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">نام</label><input class="inp" @bind="edit.Name" /></div>
+                <div><label class="lbl">موبایل</label><input class="inp" dir="ltr" @bind="edit.Phone" placeholder="09xxxxxxxxx" /></div>
+                <div><label class="lbl">تاریخ تولد (شمسی)</label><input class="inp" dir="ltr" @bind="edit.Birthday" placeholder="1375/04/12" /></div>
+                <div><label class="lbl">امتیاز</label><NumberInput Value="edit.Points" ValueChanged="v => edit.Points = (int)v" /></div>
+                <div class="sm:col-span-2"><label class="lbl">یادداشت</label><input class="inp" @bind="edit.Note" placeholder="مثلاً لاکتوز ندارد" /></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Customers.Any(c => c.Id == edit?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="Delete"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="Save">ذخیره</button>
+    </Footer>
+</Modal>
+
+@code {
+    string q = "", filter = "all";
+    string? sel;
+    Customer? edit;
+    double settle;
+
+    void Save()
+    {
+        if (edit == null || edit.Name.Trim() == "") { Ses.Toast("نام را وارد کنید", "bad"); return; }
+        var phone = Fmt.ToEn(edit.Phone.Trim());
+        if (phone != "" && S.Customers.Any(c => c.Id != edit.Id && Fmt.ToEn(c.Phone) == phone)) { Ses.Toast("این شماره قبلاً ثبت شده", "bad"); return; }
+        edit.Phone = phone;
+        S.Upsert(edit); edit = null; Ses.Toast("ذخیره شد");
+    }
+    async Task Delete()
+    {
+        if (edit == null) return;
+        if (edit.Balance > 0) { Ses.Toast("این مشتری نسیه دارد", "bad"); return; }
+        if (!await Confirm($"{edit.Name} حذف شود؟")) return;
+        S.Remove<Customer>(edit.Id); edit = null;
+    }
+    void Settle(Customer c)
+    {
+        var amt = (long)Math.Min(settle, c.Balance);
+        if (amt <= 0) return;
+        S.SettleBalance(c.Id, amt); settle = 0; Ses.Toast($"{Fmt.Money(amt)} دریافت شد");
+    }
+    Task Export() => Download("customers.csv", Fmt.Csv(
+        new[] { new object?[] { "نام", "موبایل", "تولد", "سطح", "امتیاز", "دفعات", "کل خرید (ریال)", "نسیه (ریال)" } }
+        .Concat(S.Customers.Select(c => new object?[] { c.Name, c.Phone, c.Birthday, Calc.TierOf(c).Name, c.Points, c.Visits, c.TotalSpent, c.Balance }))));
+}

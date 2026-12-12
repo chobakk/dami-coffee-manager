@@ -1,0 +1,120 @@
+@page "/"
+@page "/dashboard"
+@inherits CafePage
+@{
+    var today = DateTime.Today;
+    var tToday = Stats.PaidIn(S.Orders, today, today.AddDays(1));
+    var tYest = Stats.PaidIn(S.Orders, today.AddDays(-1), DateTime.Now.AddDays(-1)); // same time window yesterday
+    var sNow = Stats.Summarize(tToday, Set); var sY = Stats.Summarize(tYest, Set);
+    var week = Stats.PaidIn(S.Orders, today.AddDays(-6), today.AddDays(1));
+    var month = Stats.PaidIn(S.Orders, today.AddDays(-29), today.AddDays(1));
+    var sMonth = Stats.Summarize(month, Set);
+    var open = S.Orders.Where(o => o.Status == OrderStatus.Open).ToList();
+    var busy = open.Select(o => o.TableId).Where(t => t != null).Distinct().Count();
+    var low = S.Ingredients.Where(i => i.Stock <= i.MinStock).ToList();
+    var upcoming = S.Reservations.Where(r => r.Status == ReservationStatus.Booked && r.At >= DateTime.Now.AddHours(-1)).OrderBy(r => r.At).Take(4).ToList();
+    var top = Stats.TopItems(week).Take(6).ToList();
+    var cats = Stats.ByCategory(week, S);
+    var h = DateTime.Now.Hour;
+    var greet = h < 12 ? "صبح بخیر" : h < 17 ? "روز بخیر" : "عصر بخیر";
+    var goal = Set.DailyTarget == 0 ? 0 : sNow.Sales * 100.0 / Set.DailyTarget;
+}
+<div class="space-y-5">
+    <div class="relative overflow-hidden rounded-3xl bg-gradient-to-l from-espresso-800 via-espresso-700 to-brand-800 p-6 text-white">
+        <div class="absolute -left-10 -top-10 text-[10rem] opacity-10">☕</div>
+        <div class="relative flex flex-wrap items-end justify-between gap-4">
+            <div>
+                <p class="text-brand-200">@greet، @Ses.Me?.Name 👋</p>
+                <h1 class="mt-1 text-3xl font-black">@Fmt.Money(sNow.Sales)</h1>
+                <p class="mt-1 text-sm text-stone-300">فروش امروز · @Delta(Calc.PctChange(sNow.Sales, sY.Sales)) <span class="text-stone-400">نسبت به همین ساعت دیروز</span></p>
+            </div>
+            <div class="w-full max-w-xs">
+                <div class="mb-1 flex justify-between text-xs text-stone-300"><span>هدف فروش روزانه</span><span>@Fmt.Pct(goal)</span></div>
+                <Progress Value="goal" Tone="bg-gradient-to-l from-amber-300 to-brand-400" />
+                <div class="mt-3 flex gap-2">
+                    <a href="pos" class="rounded-xl bg-white px-4 py-2 text-sm font-bold text-espresso-800">سفارش جدید</a>
+                    @if (Ses.Can(Role.Admin)) { <a href="reports" class="rounded-xl bg-white/10 px-4 py-2 text-sm font-medium">گزارش کامل</a> }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat Label="تعداد سفارش امروز" Value="@Fmt.Fa(sNow.Count)" IconName="receipt"><Sub>@Delta(Calc.PctChange(sNow.Count, sY.Count)) نسبت به دیروز</Sub></Stat>
+        <Stat Label="میانگین هر فاکتور" Value="@Fmt.Money(sNow.Avg)" IconName="coins" Tone="emerald"><Sub>@Delta(Calc.PctChange(sNow.Avg, sY.Avg)) نسبت به دیروز</Sub></Stat>
+        <Stat Label="میزهای اشغال" Value="@($"{Fmt.Fa(busy)} از {Fmt.Fa(S.Tables.Count)}")" IconName="armchair" Tone="sky"><Sub>@Fmt.Fa(open.Count) سفارش باز</Sub></Stat>
+        <Stat Label="سود ناخالص ۳۰ روز" Value="@Fmt.Money(sMonth.Gross)" IconName="trending-up" Tone="violet"><Sub>فروش خالص منهای بهای مواد</Sub></Stat>
+    </div>
+
+    <div class="grid gap-4 xl:grid-cols-3">
+        <div class="card p-5 xl:col-span-2">
+            <div class="mb-3 flex items-center justify-between"><h3 class="font-bold">روند فروش ۳۰ روز اخیر</h3><span class="badge badge-plain">@Fmt.Money(sMonth.Sales)</span></div>
+            <AreaChart Data="Stats.Daily(S.Orders, Set, 30, DateTime.Today)" />
+        </div>
+        <div class="card p-5">
+            <h3 class="mb-3 font-bold">سهم دسته‌ها (۷ روز)</h3>
+            <Donut Data="cats" Height="190" />
+            <div class="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+                @foreach (var c in cats) { <div class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full" style="background:@c.Color"></span>@c.Name</div> }
+            </div>
+        </div>
+    </div>
+
+    <div class="grid gap-4 xl:grid-cols-3">
+        <div class="card p-5">
+            <h3 class="mb-3 font-bold">پرفروش‌های هفته</h3>
+            <div class="space-y-3">
+                @foreach (var (t, i) in top.Select((t, i) => (t, i)))
+                {
+                    <div class="flex items-center gap-3">
+                        <span class="w-4 text-center text-sm font-bold text-stone-400">@Fmt.Fa(i + 1)</span><span class="text-2xl">@t.Emoji</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex justify-between text-sm"><span class="truncate font-medium">@t.Name</span><span class="text-stone-500">@Fmt.Fa(t.Qty) عدد</span></div>
+                            <Progress Value="@(t.Revenue * 100.0 / top[0].Revenue)" />
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="card p-5">
+            <h3 class="mb-1 font-bold">ساعات شلوغی (۷ روز)</h3>
+            <p class="mb-2 text-xs text-stone-400">برای برنامه‌ریزی شیفت پرسنل</p>
+            <HourBars Data="Stats.Hourly(week)" />
+        </div>
+        <div class="space-y-4">
+            <div class="card p-5">
+                <div class="mb-3 flex items-center justify-between"><h3 class="font-bold">سفارش‌های در جریان</h3><a href="kitchen" class="text-xs text-brand-600">همه</a></div>
+                @if (open.Count == 0) { <p class="text-sm text-stone-400">سفارش بازی نیست.</p> }
+                @foreach (var o in open.Take(4))
+                {
+                    <a href="@($"pos?order={o.Id}")" class="flex items-center gap-3 rounded-xl p-2 hover:bg-stone-50 dark:hover:bg-white/5">
+                        <div class="grid h-9 w-9 place-items-center rounded-xl bg-brand-100 text-sm font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">@Fmt.Fa(o.Number % 100)</div>
+                        <div class="flex-1 text-sm"><div class="font-medium">@(S.Tables.FirstOrDefault(t => t.Id == o.TableId)?.Name ?? Fmt.TypeName(o.Type))</div><div class="text-xs text-stone-400">@Fmt.KitchenName(o.Kitchen) · @Fmt.Fa(Fmt.MinutesSince(o.CreatedAt)) دقیقه</div></div>
+                        <span class="text-sm font-bold">@Fmt.Money(Calc.OrderTotals(o, Set).Total, false)</span>
+                    </a>
+                }
+            </div>
+            <div class="card p-5">
+                <div class="mb-3 flex items-center gap-2 font-bold"><Icon Name="triangle-alert" Class="text-rose-500" />کمبود انبار</div>
+                @if (low.Count == 0) { <p class="text-sm text-stone-400">همه چیز کافی است ✓</p> }
+                else
+                {
+                    <div class="space-y-1.5 text-sm">
+                        @foreach (var i in low.Take(5)) { <div class="flex justify-between"><span>@i.Name</span><span class="font-semibold text-rose-600">@Fmt.Num(i.Stock)</span></div> }
+                        @if (Ses.Can(Role.Admin, Role.Barista)) { <a href="inventory" class="block pt-1 text-xs text-brand-600">مدیریت انبار ←</a> }
+                    </div>
+                }
+            </div>
+            @if (upcoming.Count > 0)
+            {
+                <div class="card p-5">
+                    <div class="mb-3 flex items-center gap-2 font-bold"><Icon Name="calendar-clock" Class="text-sky-500" />رزروهای پیش رو</div>
+                    @foreach (var r in upcoming) { <div class="flex justify-between py-1 text-sm"><span>@r.Name · @Fmt.Fa(r.Guests) نفر</span><span class="text-stone-500">@Fmt.JTime(r.At) · @(S.Tables.FirstOrDefault(t => t.Id == r.TableId)?.Name)</span></div> }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+@code {
+    static RenderFragment Delta(double v) => @<span class="inline-flex items-center gap-0.5 font-semibold @(v >= 0 ? "text-emerald-500" : "text-rose-500")"><Icon Name="@(v >= 0 ? "arrow-up-right" : "arrow-down-right")" Size="13" />@Fmt.Pct(Math.Abs(v))</span>;
+}

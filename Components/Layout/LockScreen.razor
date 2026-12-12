@@ -1,0 +1,66 @@
+@inherits CafePage
+<div class="relative flex min-h-full items-center justify-center overflow-hidden bg-espresso-950 p-6 text-white" tabindex="0" @onkeydown="Key" @ref="root">
+    <div class="pointer-events-none absolute -top-40 -right-40 h-[32rem] w-[32rem] rounded-full bg-brand-600/30 blur-3xl"></div>
+    <div class="pointer-events-none absolute -bottom-40 -left-40 h-[28rem] w-[28rem] rounded-full bg-amber-400/10 blur-3xl"></div>
+    <div class="relative grid w-full max-w-4xl items-center gap-10 md:grid-cols-2">
+        <div class="text-center md:text-right">
+            <div class="mx-auto mb-6 grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-brand-400 to-brand-700 text-5xl shadow-2xl shadow-brand-900/50 md:mx-0">☕</div>
+            <h1 class="text-4xl font-black">@Set.CafeName</h1>
+            <p class="mt-2 text-stone-400">@Set.Slogan</p>
+            <div class="mt-8 hidden space-y-2 text-sm text-stone-400 md:block">
+                <p class="font-semibold text-stone-300">حساب‌های نمونه (رمز چهار رقمی):</p>
+                @foreach (var s in S.Staff.Where(x => x.Active))
+                {
+                    <p>@s.Name (@Fmt.RoleName(s.Role)): <span class="font-mono text-brand-300">@Fmt.Fa(s.Pin)</span></p>
+                }
+            </div>
+            <a href="m" class="mt-6 inline-flex items-center gap-2 text-sm text-brand-300 hover:text-brand-200"><Icon Name="qr-code" Size="16" />نمای منوی مشتری</a>
+        </div>
+        <div class="mx-auto w-full max-w-xs rounded-3xl bg-white/5 p-6 ring-1 ring-white/10 backdrop-blur">
+            <p class="mb-5 text-center text-stone-300">رمز ورود خود را وارد کنید</p>
+            <div class="mb-6 flex justify-center gap-3">
+                @for (int i = 0; i < 4; i++)
+                {
+                    <span class="h-4 w-4 rounded-full transition @(err ? "bg-rose-500" : i < pin.Length ? "scale-110 bg-brand-400" : "bg-white/15")"></span>
+                }
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+                @foreach (var k in new[] { "1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del" })
+                {
+                    if (k == "") { <span></span> continue; }
+                    <button @onclick="() => Press(k)" class="grid h-16 place-items-center rounded-2xl bg-white/5 text-2xl font-semibold transition hover:bg-white/10 active:scale-95">
+                        @if (k == "del") { <Icon Name="delete" Size="22" /> } else { @Fmt.Fa(k) }
+                    </button>
+                }
+            </div>
+            <p class="mt-4 text-center text-xs text-stone-500 md:hidden">مدیر: ۱۲۳۴ · صندوقدار: ۱۱۱۱</p>
+        </div>
+    </div>
+</div>
+@code {
+    string pin = "";
+    bool err;
+    ElementReference root;
+
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) await root.FocusAsync(); }
+
+    async Task Press(string k)
+    {
+        if (err) return;
+        pin = k == "del" ? pin[..Math.Max(0, pin.Length - 1)] : (pin + k)[..Math.Min(4, pin.Length + 1)];
+        if (pin.Length == 4 && !Ses.Login(pin))
+        {
+            err = true; StateHasChanged();
+            await Task.Delay(500);
+            err = false; pin = "";
+        }
+    }
+
+    Task Key(KeyboardEventArgs e)
+    {
+        var k = Fmt.ToEn(e.Key);
+        if (k.Length == 1 && char.IsDigit(k[0])) return Press(k);
+        if (e.Key == "Backspace") return Press("del");
+        return Task.CompletedTask;
+    }
+}

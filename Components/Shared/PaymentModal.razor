@@ -1,0 +1,77 @@
+<Modal Open="Open" OnClose="Cancel" Wide>
+    <Title>دریافت وجه</Title>
+    <ChildContent>
+        <div class="grid gap-5 md:grid-cols-[1fr_15rem]">
+            <div>
+                <div class="mb-3 grid grid-cols-4 gap-2">
+                    @foreach (var (m, icon) in Methods)
+                    {
+                        <button disabled="@(m == PayMethod.Credit && !HasCustomer)" @onclick="() => method = m"
+                                class="flex flex-col items-center gap-1 rounded-2xl p-3 text-sm ring-1 transition disabled:opacity-30 @(method == m ? "bg-brand-50 font-semibold text-brand-700 ring-brand-400 dark:bg-brand-500/10 dark:text-brand-300" : "ring-stone-200 hover:bg-stone-50 dark:ring-white/10 dark:hover:bg-white/5")">
+                            <Icon Name="@icon" Size="20" />@Fmt.PayName(m)
+                        </button>
+                    }
+                </div>
+                @if (method == PayMethod.Credit && !HasCustomer) { <p class="mb-2 text-xs text-rose-500">برای نسیه ابتدا مشتری را انتخاب کنید.</p> }
+                <div class="flex gap-2">
+                    <div class="flex-1"><NumberInput Value="AmountShown" ValueChanged="v => amount = (long)v" Suffix="ریال" Class="h-12 text-lg font-bold" /></div>
+                    <button class="btn btn-primary btn-lg" @onclick="() => Add(method, AmountShown)" disabled="@(Remaining == 0)">افزودن</button>
+                </div>
+                <button class="btn btn-dark btn-lg mt-3 w-full" disabled="@(Remaining == 0)" @onclick="PayAll">پرداخت کامل با @Fmt.PayName(method) · @Fmt.Money(Remaining)</button>
+                @if (method == PayMethod.Cash && Remaining > 0)
+                {
+                    <div class="mt-4 rounded-2xl bg-stone-50 p-3 dark:bg-white/5">
+                        <div class="mb-2 text-sm font-medium">محاسبه باقیمانده (پول دریافتی از مشتری)</div>
+                        <div class="mb-2 flex flex-wrap gap-2">
+                            @foreach (var q in QuickCash) { <button class="btn btn-secondary btn-sm" @onclick="() => received = q">@Fmt.Money(q, false)</button> }
+                        </div>
+                        <NumberInput Value="received" ValueChanged="v => received = (long)v" Suffix="ریال" />
+                        @if (received >= Remaining) { <div class="mt-2 text-sm">باقیمانده به مشتری: <b class="text-emerald-600">@Fmt.Money(received - Remaining)</b></div> }
+                    </div>
+                }
+            </div>
+            <div class="space-y-3 rounded-2xl bg-espresso-900 p-4 text-white">
+                <div class="text-sm text-stone-400">مبلغ کل</div>
+                <div class="text-3xl font-black">@Fmt.Money(Total)</div>
+                <div class="space-y-1.5 border-t border-white/10 pt-3">
+                    @foreach (var (p, i) in payments.Select((p, i) => (p, i)).ToList())
+                    {
+                        <div class="flex items-center justify-between text-sm"><span>@Fmt.PayName(p.Method)</span>
+                            <span class="flex items-center gap-2">@Fmt.Money(p.Amount)<button @onclick="() => payments.RemoveAt(i)" class="text-stone-400 hover:text-rose-400"><Icon Name="trash-2" Size="14" /></button></span></div>
+                    }
+                    @if (payments.Count == 0) { <div class="text-xs text-stone-500">برای پرداخت چندگانه (مثلاً بخشی نقد، بخشی کارت) مبلغ را وارد و «افزودن» را بزنید.</div> }
+                </div>
+                <div class="flex justify-between border-t border-white/10 pt-3 font-bold"><span>مانده</span><span class="@(Remaining > 0 ? "text-amber-300" : "text-emerald-400")">@Fmt.Money(Remaining)</span></div>
+            </div>
+        </div>
+    </ChildContent>
+    <Footer>
+        <Toggle @bind-Checked="print" Label="چاپ فیش" />
+        <div class="flex-1"></div>
+        <button class="btn btn-secondary" @onclick="Cancel">انصراف</button>
+        <button class="btn btn-success btn-lg" disabled="@(Remaining > 0)" @onclick="() => Finish(payments.ToList())">ثبت پرداخت</button>
+    </Footer>
+</Modal>
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter] public long Total { get; set; }
+    [Parameter] public bool HasCustomer { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<(List<Payment> Payments, bool Print)> OnPay { get; set; }
+
+    static readonly (PayMethod, string)[] Methods = [(PayMethod.Card, "credit-card"), (PayMethod.Cash, "banknote"), (PayMethod.Transfer, "smartphone"), (PayMethod.Credit, "hand-coins")];
+    List<Payment> payments = [];
+    PayMethod method = PayMethod.Card;
+    long amount, received;
+    bool print = true;
+    long Remaining => Math.Max(0, Total - payments.Sum(p => p.Amount));
+    long AmountShown => amount > 0 ? amount : Remaining;
+    IEnumerable<long> QuickCash => new[] { Remaining, Up(500_000), Up(1_000_000), Up(5_000_000) }.Distinct().Take(4);
+    long Up(long step) => (long)Math.Ceiling(Remaining / (double)step) * step;
+
+    void Add(PayMethod m, long a) { if (a <= 0) return; payments.Add(new() { Method = m, Amount = Math.Min(a, Remaining) }); amount = 0; }
+    Task PayAll() { var list = payments.ToList(); list.Add(new() { Method = method, Amount = Remaining }); return Finish(list); }
+    async Task Finish(List<Payment> list) { Reset(); await OnPay.InvokeAsync((list, print)); }
+    void Reset() { payments = []; amount = 0; received = 0; }
+    async Task Cancel() { Reset(); await OnClose.InvokeAsync(); }
+}

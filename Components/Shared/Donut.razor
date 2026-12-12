@@ -1,0 +1,18 @@
+@using System.Globalization
+<div class="ltr grid place-items-center" style="height:@(Height)px">
+    <svg viewBox="0 0 120 120" class="h-full -rotate-90">
+        @{ var total = Math.Max(1, Data.Sum(d => d.Value)); double acc = 0; const double C = 2 * Math.PI * 44; }
+        <circle cx="60" cy="60" r="44" fill="none" stroke="currentColor" stroke-opacity=".06" stroke-width="18" />
+        @foreach (var d in Data.Where(d => d.Value > 0))
+        {
+            var len = C * d.Value / total;
+            <circle cx="60" cy="60" r="44" fill="none" stroke="@d.Color" stroke-width="18" stroke-dasharray="@F(Math.Max(0, len - 1.2)) @F(C)" stroke-dashoffset="@F(-acc)"><title>@d.Name: @Fmt.Money(d.Value)</title></circle>
+            acc += len;
+        }
+    </svg>
+</div>
+@code {
+    [Parameter] public List<(string Name, double Value, string Color)> Data { get; set; } = [];
+    [Parameter] public int Height { get; set; } = 200;
+    static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

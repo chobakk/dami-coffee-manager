@@ -1,0 +1,10 @@
+@{ var p = Calc.PctChange(A, B); }
+@if (B == 0) { <span>دوره قبل: —</span> }
+else
+{
+    <span class="@(p >= 0 ? "text-emerald-600" : "text-rose-600")">@(p >= 0 ? "▲" : "▼") @Fmt.Pct(Math.Abs(p))</span><span> نسبت به دوره قبل</span>
+}
+@code {
+    [Parameter] public double A { get; set; }
+    [Parameter] public double B { get; set; }
+}

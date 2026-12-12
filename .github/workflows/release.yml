@@ -1,0 +1,46 @@
+# Push a tag like v1.0.1 → builds DamiCafe.exe and publishes a GitHub Release.
+# Every installed DamiCafe.exe checks the latest release and offers the update.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build (e.g. v1.0.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build Windows and Linux single-file programs
+        run: |
+          VERSION="${TAG#v}"
+          ./build.sh "$VERSION" win-x64
+          ./build.sh "$VERSION" linux-x64
+          mkdir -p dist
+          cp out/win-x64/DamiCafe.exe dist/DamiCafe.exe
+          cp out/linux-x64/DamiCafe dist/DamiCafe-linux-x64
+          ls -la dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="$(git tag -l --format='%(contents)' "$TAG")"
+          [ -z "$NOTES" ] && NOTES="Dami café manager $TAG"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Dami $TAG" --notes "$NOTES"
+          fi

@@ -1,0 +1,394 @@
+@page "/pos"
+@inherits CafePage
+@{
+    var openOrders = S.Orders.Where(o => o.Status == OrderStatus.Open).ToList();
+    var customer = S.Customers.FirstOrDefault(c => c.Id == d.CustomerId);
+    var existing = d.Id == null ? null : S.Orders.FirstOrDefault(o => o.Id == d.Id);
+    var t = Calc.OrderTotals(d.Lines, d.Discount, d.PointsRedeemed, d.Type, existing?.Payments ?? [], Set);
+    var count = d.Lines.Sum(l => l.Qty);
+    var q = query.Trim();
+    var items = S.Items.Where(i => (cat == "all" || (cat == "popular" ? i.Popular : i.CategoryId == cat)) && (q == "" || i.Name.Contains(q))).ToList();
+}
+<div class="-m-4 flex h-[calc(100%+2rem)] md:-m-6 md:h-[calc(100%+3rem)]">
+    <div class="flex min-w-0 flex-1 flex-col">
+        <div class="space-y-3 p-4 pb-2 md:px-6">
+            <div class="relative">
+                <Icon Name="search" Class="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" />
+                <input class="inp h-11 pr-10" placeholder="جستجو در منو…" @bind="query" @bind:event="oninput" />
+            </div>
+            @if (openOrders.Count > 0)
+            {
+                <div class="scroll-thin flex gap-2 overflow-x-auto pb-1">
+                    <span class="shrink-0 self-center text-xs text-stone-400">باز:</span>
+                    @foreach (var o in openOrders)
+                    {
+                        <a href="@($"pos?order={o.Id}")" class="shrink-0 rounded-full px-3 py-1 text-xs font-medium ring-1 @(o.Id == d.Id ? "bg-brand-600 text-white ring-brand-600" : "bg-white ring-stone-200 dark:bg-espresso-800 dark:ring-white/10")">#@Fmt.Fa(o.Number) · @(S.Tables.FirstOrDefault(x => x.Id == o.TableId)?.Name ?? Fmt.TypeName(o.Type))</a>
+                    }
+                </div>
+            }
+            <div class="scroll-thin flex gap-2 overflow-x-auto pb-1">
+                @foreach (var c in new[] { new Category { Id = "all", Name = "همه", Emoji = "✨", Color = "#57534e" }, new Category { Id = "popular", Name = "پرفروش", Emoji = "🔥", Color = "#dc2626" } }.Concat(S.Categories))
+                {
+                    <button @onclick="() => cat = c.Id" class="flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-medium transition @(cat == c.Id ? "text-white shadow-md" : "bg-white ring-1 ring-stone-200 hover:ring-stone-300 dark:bg-espresso-900 dark:ring-white/5")" style="@(cat == c.Id ? $"background:{c.Color}" : "")">
+                        <span class="text-lg">@c.Emoji</span>@c.Name
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="scroll-thin flex-1 overflow-y-auto p-4 pt-2 md:px-6">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5">
+                @foreach (var i in items)
+                {
+                    var inCart = d.Lines.Where(l => l.ItemId == i.Id).Sum(l => l.Qty);
+                    var c = S.Categories.FirstOrDefault(x => x.Id == i.CategoryId);
+                    var (can, _) = Calc.CanMake(i, S.Ingredients);
+                    int? left = can is int n ? n - inCart : null;
+                    var noStock = left is <= 0;
+                    <button @onclick="() => QuickAdd(i)" disabled="@(!i.Available || noStock)" class="group relative flex flex-col overflow-hidden rounded-2xl bg-white text-right ring-1 ring-stone-200/70 transition hover:-translate-y-0.5 hover:shadow-lg disabled:opacity-40 dark:bg-espresso-900 dark:ring-white/5">
+                        <div class="grid h-24 place-items-center text-5xl transition group-hover:scale-110" style="background:@(c?.Color ?? "#999999")14">@i.Emoji</div>
+                        <div class="p-3"><div class="truncate font-semibold">@i.Name</div><div class="mt-1 text-sm font-bold text-brand-700 dark:text-brand-300">@Fmt.Money(i.Price)</div></div>
+                        @if (i.Popular) { <span class="absolute right-2 top-2 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">پرفروش</span> }
+                        @if (!i.Available) { <span class="absolute right-2 top-2 rounded-full bg-stone-700 px-2 py-0.5 text-[10px] font-bold text-white">ناموجود</span> }
+                        else if (noStock) { <span class="absolute inset-x-2 bottom-2 rounded-full bg-rose-600 py-0.5 text-center text-[10px] font-bold text-white">مواد اولیه تمام شده</span> }
+                        else if (left is <= 5) { <span class="absolute bottom-2 left-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">فقط @Fmt.Fa(left) عدد</span> }
+                        @if (inCart > 0) { <span class="anim-pop absolute left-2 top-2 grid h-7 min-w-7 place-items-center rounded-full bg-brand-600 px-1 text-sm font-bold text-white shadow">@Fmt.Fa(inCart)</span> }
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+
+    <aside class="fixed inset-y-0 left-0 z-40 w-full max-w-sm border-r border-stone-200/70 bg-white shadow-2xl transition-transform xl:static xl:z-0 xl:translate-x-0 xl:shadow-none dark:border-white/5 dark:bg-espresso-900 @(cartOpen ? "translate-x-0" : "-translate-x-full")">
+        <div class="flex h-full flex-col">
+            <div class="space-y-3 border-b border-stone-100 p-4 dark:border-white/5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-extrabold">@(existing != null ? $"سفارش #{Fmt.Fa(existing.Number)}" : "سفارش جدید")</h2>
+                    <div class="flex gap-1">
+                        @if (d.Lines.Count > 0) { <button class="btn btn-ghost btn-sm" title="پاک کردن" @onclick="Clear"><Icon Name="trash-2" Size="16" /></button> }
+                        <button class="btn btn-ghost btn-sm xl:hidden" @onclick="() => cartOpen = false"><Icon Name="x" Size="16" /></button>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1 dark:bg-white/5">
+                    @foreach (var (ty, icon) in new[] { (OrderType.DineIn, "utensils"), (OrderType.Takeaway, "shopping-bag"), (OrderType.Delivery, "bike") })
+                    {
+                        <button @onclick="() => d.Type = ty" class="flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-sm transition @(d.Type == ty ? "bg-white font-semibold shadow-sm dark:bg-espresso-700" : "text-stone-500")"><Icon Name="@icon" Size="15" />@Fmt.TypeName(ty)</button>
+                    }
+                </div>
+                @if (d.Type == OrderType.DineIn)
+                {
+                    <select class="inp" @bind="d.TableId">
+                        <option value="">انتخاب میز…</option>
+                        @foreach (var tb in S.Tables)
+                        {
+                            var busy = openOrders.Any(o => o.TableId == tb.Id && o.Id != d.Id);
+                            <option value="@tb.Id">@tb.Name · @tb.Zone@(busy ? " (اشغال)" : "")</option>
+                        }
+                    </select>
+                }
+                @if (d.Type == OrderType.Delivery) { <input class="inp" placeholder="آدرس و شماره تماس برای پیک" @bind="d.Address" @bind:event="oninput" /> }
+                <div @onclick="() => custOpen = true" class="flex w-full cursor-pointer items-center gap-2 rounded-xl border border-dashed border-stone-300 px-3 py-2 text-sm text-stone-500 hover:border-brand-400 hover:text-brand-600 dark:border-white/15">
+                    <Icon Name="user-round" Size="16" />
+                    @if (customer != null)
+                    {
+                        var tier = Calc.TierOf(customer);
+                        <span class="flex flex-1 items-center gap-2 text-stone-800 dark:text-stone-100">@customer.Name<span class="badge @tier.Cls">@tier.Name</span><span class="mr-auto text-xs text-stone-400">@Fmt.Fa(customer.Points) امتیاز</span></span>
+                        <button @onclick:stopPropagation @onclick="() => { d.CustomerId = null; d.PointsRedeemed = 0; }"><Icon Name="x" Size="14" /></button>
+                    }
+                    else { <span>افزودن مشتری (باشگاه)</span> }
+                </div>
+                @if (customer?.Note is { Length: > 0 } cn) { <div class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">📝 @cn</div> }
+            </div>
+
+            <div class="scroll-thin flex-1 space-y-2 overflow-y-auto p-4">
+                @if (d.Lines.Count == 0) { <div class="flex h-full flex-col items-center justify-center gap-2 text-stone-400"><Icon Name="shopping-bag" Size="40" Stroke="1.2" /><span class="text-sm">آیتمی از منو انتخاب کنید</span></div> }
+                @foreach (var l in d.Lines)
+                {
+                    <div class="anim-up flex items-center gap-3 rounded-2xl bg-stone-50 p-2.5 dark:bg-white/5">
+                        <span class="text-2xl">@l.Emoji</span>
+                        <div class="min-w-0 flex-1">
+                            <div class="truncate text-sm font-semibold">@l.Name</div>
+                            @if (l.Modifiers.Count > 0) { <div class="truncate text-xs text-stone-400">@string.Join("، ", l.Modifiers.Select(m => m.Name))</div> }
+                            @if (l.Note != "") { <div class="truncate text-xs text-amber-600">📝 @l.Note</div> }
+                            <div class="text-xs text-stone-500">@Fmt.Money(l.Unit)</div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button @onclick="() => SetQty(l, -1)" class="grid h-7 w-7 place-items-center rounded-lg bg-white ring-1 ring-stone-200 dark:bg-espresso-800 dark:ring-white/10"><Icon Name="minus" Size="14" /></button>
+                            <span class="w-6 text-center text-sm font-bold">@Fmt.Fa(l.Qty)</span>
+                            <button @onclick="() => SetQty(l, 1)" class="grid h-7 w-7 place-items-center rounded-lg bg-brand-600 text-white"><Icon Name="plus" Size="14" /></button>
+                        </div>
+                        <div class="w-24 text-left text-sm font-bold">@Fmt.Money(l.Total, false)</div>
+                    </div>
+                }
+            </div>
+
+            <div class="space-y-3 border-t border-stone-100 p-4 dark:border-white/5">
+                <div class="flex gap-2">
+                    <button class="btn btn-secondary btn-sm flex-1" @onclick="() => discOpen = true"><Icon Name="percent" Size="15" />تخفیف</button>
+                    <button class="btn btn-secondary btn-sm flex-1" @onclick="() => noteOpen = true"><Icon Name="sticky-note" Size="15" />یادداشت</button>
+                </div>
+                <div class="space-y-1 text-sm">
+                    <div class="flex justify-between text-stone-500"><span>جمع اقلام (@Fmt.Fa(count))</span><span>@Fmt.Money(t.Subtotal)</span></div>
+                    @if (t.Discount > 0) { <div class="flex justify-between text-rose-600"><span>تخفیف @d.Discount?.Label</span><span>- @Fmt.Money(t.Discount)</span></div> }
+                    @if (t.Points > 0) { <div class="flex justify-between text-amber-600"><span>امتیاز (@Fmt.Fa(d.PointsRedeemed))</span><span>- @Fmt.Money(t.Points)</span></div> }
+                    @if (t.Service > 0) { <div class="flex justify-between text-stone-500"><span>سرویس @Fmt.Pct(Set.ServiceRate)</span><span>@Fmt.Money(t.Service)</span></div> }
+                    @if (t.Tax > 0) { <div class="flex justify-between text-stone-500"><span>مالیات @Fmt.Pct(Set.TaxRate)</span><span>@Fmt.Money(t.Tax)</span></div> }
+                    <div class="flex justify-between pt-1 text-lg font-black"><span>قابل پرداخت</span><span>@Fmt.Money(t.Total)</span></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button class="btn btn-dark btn-lg" @onclick="SendToBar" disabled="@(d.Lines.Count == 0)"><Icon Name="@(d.Type == OrderType.DineIn ? "chef-hat" : "circle-pause")" />@(d.Id != null ? "به‌روزرسانی" : "ثبت و ارسال")</button>
+                    <button class="btn btn-success btn-lg" @onclick="() => { if (Validate()) payOpen = true; }" disabled="@(d.Lines.Count == 0)">پرداخت</button>
+                </div>
+            </div>
+        </div>
+    </aside>
+    <button @onclick="() => cartOpen = true" class="fixed bottom-5 left-5 z-30 flex items-center gap-2 rounded-2xl bg-brand-600 px-5 py-3 font-bold text-white shadow-xl xl:hidden"><Icon Name="shopping-bag" Size="20" />@Fmt.Fa(count) · @Fmt.Money(t.Total)</button>
+
+    @* item options *@
+    <Modal Open="pick != null" OnClose="() => pick = null">
+        <Title><span class="flex items-center gap-2"><span class="text-2xl">@pick?.Emoji</span>@pick?.Name</span></Title>
+        <ChildContent>
+            @if (pick != null)
+            {
+                <p class="mb-4 text-sm text-stone-500">@pick.Description</p>
+                @foreach (var g in S.Modifiers.Where(g => pick.ModifierGroupIds.Contains(g.Id)))
+                {
+                    <div class="mb-4">
+                        <div class="mb-2 flex items-center gap-2 text-sm font-semibold">@g.Name @if (g.Required) { <span class="badge badge-plain">الزامی</span> } @if (g.Multi) { <span class="badge badge-plain">چندانتخابی</span> }</div>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (var o in g.Options)
+                            {
+                                var on = sel.GetValueOrDefault(g.Id)?.Contains(o.Id) == true;
+                                <button @onclick="() => ToggleOpt(g, o.Id)" class="chip @(on ? "chip-on" : "")">@o.Name@if (o.Price > 0) { <span class="mr-1 text-xs @(on ? "text-brand-100" : "text-stone-400")">+@Fmt.Money(o.Price, false)</span> }</button>
+                            }
+                        </div>
+                    </div>
+                }
+                <label class="block"><span class="lbl">یادداشت برای باریستا</span><input class="inp" @bind="pickNote" placeholder="مثلاً: داغ‌تر، فوم کم..." /></label>
+            }
+        </ChildContent>
+        <Footer>
+            <div class="ml-auto flex items-center gap-2">
+                <button class="btn btn-secondary btn-sm" @onclick="() => pickQty = Math.Max(1, pickQty - 1)"><Icon Name="minus" Size="16" /></button>
+                <span class="w-8 text-center text-lg font-bold">@Fmt.Fa(pickQty)</span>
+                <button class="btn btn-secondary btn-sm" @onclick="() => pickQty++"><Icon Name="plus" Size="16" /></button>
+            </div>
+            <button class="btn btn-primary btn-lg" @onclick="AddPicked">افزودن · @Fmt.Money(PickUnit * pickQty)</button>
+        </Footer>
+    </Modal>
+
+    @* customer picker *@
+    <Modal Open="custOpen" OnClose="() => custOpen = false">
+        <Title>انتخاب مشتری</Title>
+        <ChildContent>
+            @{ var cq = Fmt.ToEn(custQ.Trim()); var found = S.Customers.Where(c => cq == "" || c.Name.Contains(cq) || c.Phone.Contains(cq)).Take(8).ToList(); }
+            <input class="inp" autofocus placeholder="جستجو با نام یا شماره موبایل" @bind="custQ" @bind:event="oninput" />
+            <div class="mt-3 divide-y divide-stone-100 dark:divide-white/5">
+                @foreach (var c in found)
+                {
+                    var tier = Calc.TierOf(c);
+                    <button @onclick="() => { d.CustomerId = c.Id; custOpen = false; }" class="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-right hover:bg-stone-50 dark:hover:bg-white/5">
+                        <div class="grid h-9 w-9 place-items-center rounded-full bg-brand-100 font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">@c.Name[..1]</div>
+                        <div class="flex-1"><div class="font-medium">@c.Name</div><div class="text-xs text-stone-400">@Fmt.Fa(c.Phone)</div></div>
+                        <span class="badge @tier.Cls">@tier.Name</span><span class="text-xs text-stone-500">@Fmt.Fa(c.Points) امتیاز</span>
+                    </button>
+                }
+            </div>
+            @if (cq != "" && found.Count == 0)
+            {
+                <div class="mt-3 rounded-2xl bg-stone-50 p-3 dark:bg-white/5">
+                    <div class="mb-2 text-sm">مشتری پیدا نشد؛ عضو جدید ثبت کنید:</div>
+                    <div class="flex gap-2"><input class="inp" placeholder="نام" @bind="newName" /><button class="btn btn-primary" @onclick="() => NewCustomer(cq)"><Icon Name="user-plus" Size="16" />ثبت</button></div>
+                </div>
+            }
+        </ChildContent>
+    </Modal>
+
+    @* discount *@
+    <Modal Open="discOpen" OnClose="() => discOpen = false">
+        <Title>تخفیف و امتیاز</Title>
+        <ChildContent>
+            <div class="space-y-5">
+                <div>
+                    <div class="mb-2 text-sm font-semibold">تخفیف سریع</div>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach (var p in new[] { 5, 10, 15, 20, 50 }) { <button class="btn btn-secondary btn-sm" @onclick="() => SetDiscount(DiscountKind.Percent, p, Fmt.Pct(p))">@Fmt.Pct(p)</button> }
+                        @if (customer != null && Calc.TierOf(customer) is { Discount: > 0 } tr) { <button class="btn btn-primary btn-sm" @onclick="() => SetDiscount(DiscountKind.Percent, tr.Discount, TierLabel(tr))">تخفیف سطح @tr.Name (@Fmt.Pct(tr.Discount))</button> }
+                    </div>
+                </div>
+                <div>
+                    <div class="mb-2 text-sm font-semibold">تخفیف دلخواه</div>
+                    <div class="flex gap-2">
+                        <Tabs @bind-Value="discKind" Items="@([("percent", "درصد"), ("amount", "مبلغ")])" />
+                        <div class="flex-1"><NumberInput Value="discVal" ValueChanged="v => discVal = (long)v" Suffix="@(discKind == "percent" ? "٪" : "ریال")" /></div>
+                        <button class="btn btn-primary" @onclick="CustomDiscount">اعمال</button>
+                    </div>
+                </div>
+                <div>
+                    <div class="mb-2 text-sm font-semibold">کد تخفیف</div>
+                    <div class="flex gap-2"><input class="inp" dir="ltr" placeholder="WELCOME" @bind="code" @bind:event="oninput" /><button class="btn btn-primary" @onclick="ApplyCode">بررسی</button></div>
+                </div>
+                @if (customer != null)
+                {
+                    var maxPts = (int)Math.Min(customer.Points, t.Subtotal / Math.Max(1, Set.PointValue));
+                    <div class="rounded-2xl bg-amber-50 p-3 dark:bg-amber-500/10">
+                        <div class="mb-2 flex items-center gap-2 text-sm font-semibold"><Icon Name="gift" Size="16" />امتیاز باشگاه: @Fmt.Fa(customer.Points) (هر امتیاز @Fmt.Money(Set.PointValue))</div>
+                        <div class="flex gap-2">
+                            <button class="btn btn-primary btn-sm" disabled="@(maxPts == 0)" @onclick="() => { d.PointsRedeemed = maxPts; discOpen = false; }">استفاده از @Fmt.Fa(maxPts) امتیاز</button>
+                            @if (d.PointsRedeemed > 0) { <button class="btn btn-secondary btn-sm" @onclick="() => d.PointsRedeemed = 0">لغو امتیاز</button> }
+                        </div>
+                    </div>
+                }
+                @if (d.Discount != null) { <button class="btn btn-ghost text-rose-600" @onclick="() => { d.Discount = null; discOpen = false; }"><Icon Name="x" Size="16" />حذف تخفیف فعلی</button> }
+            </div>
+        </ChildContent>
+    </Modal>
+
+    <Modal Open="noteOpen" OnClose="() => noteOpen = false">
+        <Title>یادداشت سفارش</Title>
+        <ChildContent><textarea class="inp" @bind="d.Note" placeholder="مثلاً: مشتری عجله دارد"></textarea></ChildContent>
+        <Footer><button class="btn btn-primary" @onclick="() => noteOpen = false">ذخیره</button></Footer>
+    </Modal>
+
+    <PaymentModal Open="payOpen" Total="t.Due" HasCustomer="customer != null" OnClose="() => payOpen = false" OnPay="Pay" />
+</div>
+
+@code {
+    class Draft
+    {
+        public string? Id; public OrderType Type = OrderType.DineIn; public string? TableId; public string? CustomerId;
+        public List<OrderLine> Lines = []; public Discount? Discount; public int PointsRedeemed; public string Note = ""; public string Address = "";
+    }
+
+    [SupplyParameterFromQuery(Name = "order")] public string? OrderParam { get; set; }
+    [SupplyParameterFromQuery(Name = "table")] public string? TableParam { get; set; }
+
+    Draft d = new();
+    string cat = "all", query = "", custQ = "", newName = "", code = "", discKind = "percent", pickNote = "";
+    long discVal;
+    bool custOpen, discOpen, payOpen, noteOpen, cartOpen;
+    MenuItem? pick; int pickQty = 1;
+    Dictionary<string, List<string>> sel = [];
+    string? loadedKey;
+
+    protected override void OnParametersSet()
+    {
+        var key = $"{OrderParam}|{TableParam}";
+        if (key == loadedKey) return;
+        loadedKey = key;
+        if (OrderParam != null && S.Orders.FirstOrDefault(x => x.Id == OrderParam) is { } o)
+        {
+            var c = CafeStore.Clone(o);
+            d = new() { Id = c.Id, Type = c.Type, TableId = c.TableId, CustomerId = c.CustomerId, Lines = c.Lines, Discount = c.Discount, PointsRedeemed = c.PointsRedeemed, Note = c.Note, Address = c.Address };
+        }
+        else if (TableParam != null)
+        {
+            if (S.Orders.FirstOrDefault(x => x.Status == OrderStatus.Open && x.TableId == TableParam) is { } ex) Nav.NavigateTo($"pos?order={ex.Id}", replace: true);
+            else d = new() { TableId = TableParam };
+        }
+        else d = new();
+    }
+
+    void QuickAdd(MenuItem i)
+    {
+        if (i.ModifierGroupIds.Count > 0)
+        {
+            pick = i; pickQty = 1; pickNote = "";
+            sel = S.Modifiers.Where(g => i.ModifierGroupIds.Contains(g.Id) && g.Required && g.Options.Count > 0).ToDictionary(g => g.Id, g => new List<string> { g.Options[0].Id });
+        }
+        else AddLine(new() { ItemId = i.Id, Name = i.Name, Emoji = i.Emoji, UnitPrice = i.Price, Station = i.Station });
+    }
+
+    void ToggleOpt(ModifierGroup g, string oid)
+    {
+        var cur = sel.GetValueOrDefault(g.Id) ?? [];
+        if (g.Multi) { if (!cur.Remove(oid)) cur.Add(oid); sel[g.Id] = cur; }
+        else sel[g.Id] = cur.FirstOrDefault() == oid && !g.Required ? [] : [oid];
+    }
+
+    List<LineModifier> PickMods => pick == null ? [] : S.Modifiers.Where(g => pick.ModifierGroupIds.Contains(g.Id))
+        .SelectMany(g => g.Options.Where(o => sel.GetValueOrDefault(g.Id)?.Contains(o.Id) == true).Select(o => new LineModifier { Name = o.Name, Price = o.Price })).ToList();
+    long PickUnit => (pick?.Price ?? 0) + PickMods.Sum(m => m.Price);
+
+    void AddPicked()
+    {
+        if (pick == null) return;
+        AddLine(new() { ItemId = pick.Id, Name = pick.Name, Emoji = pick.Emoji, UnitPrice = pick.Price, Qty = pickQty, Modifiers = PickMods, Note = pickNote, Station = pick.Station });
+        pick = null;
+    }
+
+    void AddLine(OrderLine l)
+    {
+        var same = d.Lines.FirstOrDefault(x => x.Key == l.Key);
+        if (same != null) same.Qty += l.Qty; else d.Lines.Add(l);
+    }
+
+    void SetQty(OrderLine l, int delta) { l.Qty += delta; if (l.Qty <= 0) d.Lines.Remove(l); }
+    void Clear() { d = new(); cartOpen = false; loadedKey = "|"; Nav.NavigateTo("pos"); }
+
+    void SetDiscount(DiscountKind k, long v, string label) { d.Discount = new() { Kind = k, Value = v, Label = label }; discOpen = false; }
+    static string TierLabel(Tier t) => $"سطح {t.Name}";
+    void CustomDiscount()
+    {
+        if (discVal <= 0) return;
+        var pct = discKind == "percent";
+        SetDiscount(pct ? DiscountKind.Percent : DiscountKind.Amount, pct ? Math.Min(100, discVal) : discVal, pct ? Fmt.Pct(discVal) : "مبلغی");
+    }
+    void ApplyCode()
+    {
+        var c = S.Coupons.FirstOrDefault(x => x.Active && x.Code == code.Trim().ToUpperInvariant());
+        if (c == null) { Ses.Toast("کد تخفیف معتبر نیست", "err"); return; }
+        SetDiscount(c.Kind, c.Value, c.Code); Ses.Toast("کد تخفیف اعمال شد");
+    }
+
+    void NewCustomer(string q)
+    {
+        var c = new Customer { Name = newName == "" ? "مشتری" : newName, Phone = q.All(char.IsDigit) ? q : "" };
+        S.Upsert(c); d.CustomerId = c.Id; custOpen = false; newName = ""; custQ = "";
+    }
+
+    bool Validate()
+    {
+        if (d.Lines.Count == 0) { Ses.Toast("سفارش خالی است", "err"); return false; }
+        if (d.Type == OrderType.DineIn && string.IsNullOrEmpty(d.TableId)) { Ses.Toast("میز را انتخاب کنید", "err"); return false; }
+        if (d.Type == OrderType.Delivery && d.Address.Trim() == "") { Ses.Toast("آدرس ارسال را وارد کنید", "err"); return false; }
+        return true;
+    }
+
+    Order? Save()
+    {
+        if (!Validate()) return null;
+        if (d.Id != null && S.Orders.FirstOrDefault(o => o.Id == d.Id) is { } prev)
+        {
+            var o = CafeStore.Clone(prev);
+            var changed = System.Text.Json.JsonSerializer.Serialize(prev.Lines) != System.Text.Json.JsonSerializer.Serialize(d.Lines);
+            o.Type = d.Type; o.TableId = d.Type == OrderType.DineIn ? d.TableId : null; o.CustomerId = d.CustomerId; o.Lines = d.Lines;
+            o.Discount = d.Discount; o.PointsRedeemed = d.PointsRedeemed; o.Note = d.Note; o.Address = d.Address;
+            if (changed) o.Kitchen = KitchenStatus.New;
+            S.UpdateOrder(o);
+            return o;
+        }
+        return S.CreateOrder(new Order
+        {
+            Type = d.Type, TableId = d.Type == OrderType.DineIn ? d.TableId : null, CustomerId = d.CustomerId, Lines = d.Lines, Discount = d.Discount,
+            PointsRedeemed = d.PointsRedeemed, Note = d.Note, Address = d.Address, StaffId = Ses.UserId,
+        });
+    }
+
+    void SendToBar()
+    {
+        if (Save() is not { } o) return;
+        Ses.Toast($"سفارش #{Fmt.Fa(o.Number)} به بار ارسال شد");
+        Clear();
+    }
+
+    void Pay((List<Payment> Payments, bool Print) p)
+    {
+        if (Save() is not { } o) return;
+        var prior = S.Orders.First(x => x.Id == o.Id).Payments;
+        S.PayOrder(o.Id, [.. prior, .. p.Payments]);
+        Ses.Toast($"سفارش #{Fmt.Fa(o.Number)} تسویه شد");
+        if (p.Print) Ses.PrintDoc("receipt", o.Id);
+        payOpen = false;
+        Clear();
+    }
+}

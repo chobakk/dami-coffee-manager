@@ -1,0 +1,149 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject CafeStore S
+@inject Session Ses
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject Updater Up
+@inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage Store
+
+@if (IsPublic)
+{
+    @Body
+}
+else if (S.NeedsSetup)
+{
+    <div id="app-root" class="h-full overflow-y-auto"><SetupWizard /></div>
+}
+else if (!ready)
+{
+    <div class="grid h-full place-items-center text-4xl">☕</div>
+}
+else if (Ses.Me is null)
+{
+    <div id="app-root" class="h-full"><LockScreen /></div>
+}
+else
+{
+    var me = Ses.Me;
+    var allowed = NavInfo.For(me.Role).ToList();
+    <div id="app-root" class="flex h-full">
+        @if (menuOpen) { <div class="fixed inset-0 z-30 bg-black/40 lg:hidden" @onclick="() => menuOpen = false"></div> }
+        <aside class="fixed inset-y-0 right-0 z-40 flex w-64 flex-col bg-espresso-900 text-stone-300 transition-transform lg:static lg:translate-x-0 @(menuOpen ? "translate-x-0" : "translate-x-full")">
+            <div class="flex items-center gap-3 px-5 py-5">
+                <div class="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-brand-400 to-brand-700 text-2xl shadow-lg shadow-brand-900/40">☕</div>
+                <div class="min-w-0">
+                    <div class="truncate font-extrabold text-white">@S.Settings.CafeName</div>
+                    <div class="text-xs text-stone-400">مدیریت هوشمند کافه</div>
+                </div>
+                <button class="mr-auto rounded-lg p-1 lg:hidden" @onclick="() => menuOpen = false"><Icon Name="x" Size="20" /></button>
+            </div>
+            <nav class="scroll-thin flex-1 overflow-y-auto px-3 pb-4">
+                @foreach (var g in allowed.Select(n => n.Group).Distinct())
+                {
+                    <div class="mb-3">
+                        <div class="px-3 pb-1.5 pt-2 text-[11px] font-semibold tracking-wide text-stone-500">@g</div>
+                        @foreach (var n in allowed.Where(n => n.Group == g))
+                        {
+                            var active = Path == n.Href;
+                            var badge = Badge(n.Href);
+                            <a href="@n.Href" @onclick="() => menuOpen = false" class="group mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition @(active ? "bg-gradient-to-l from-brand-600 to-brand-500 font-semibold text-white shadow-md shadow-brand-900/40" : "hover:bg-white/5 hover:text-white")">
+                                <Icon Name="@n.Icon" Size="19" /><span class="flex-1">@n.Label</span>
+                                @if (badge > 0) { <span class="rounded-full px-1.5 text-[11px] font-bold @(n.Href == "inventory" ? "bg-rose-500 text-white" : "bg-white/15 text-white")">@Fmt.Fa(badge)</span> }
+                            </a>
+                        }
+                    </div>
+                }
+            </nav>
+            <div class="border-t border-white/5 p-3">
+                <div class="flex items-center gap-3 rounded-xl bg-white/5 p-2.5">
+                    <div class="grid h-9 w-9 place-items-center rounded-full font-bold text-white" style="background:@me.Color">@me.Name[..1]</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="truncate text-sm font-semibold text-white">@me.Name</div>
+                        <div class="text-xs text-stone-400">@Fmt.RoleName(me.Role)</div>
+                    </div>
+                    <button title="خروج" @onclick="Ses.Logout" class="rounded-lg p-2 hover:bg-white/10"><Icon Name="log-out" /></button>
+                </div>
+            </div>
+        </aside>
+        <div class="flex min-w-0 flex-1 flex-col">
+            <header class="flex h-16 shrink-0 items-center gap-3 border-b border-stone-200/70 bg-white/80 px-4 backdrop-blur dark:border-white/5 dark:bg-espresso-900/80">
+                <button class="rounded-lg p-2 hover:bg-stone-100 lg:hidden dark:hover:bg-white/5" @onclick="() => menuOpen = true"><Icon Name="menu" Size="22" /></button>
+                <span class="hidden text-sm text-stone-500 md:inline dark:text-stone-400">@Fmt.JFull(DateTime.Now)</span>
+                <span class="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 md:inline-flex dark:bg-emerald-500/10 dark:text-emerald-300"><span class="h-2 w-2 animate-pulse rounded-full bg-emerald-500"></span>همگام با همه دستگاه‌ها</span>
+                <div class="mr-auto flex items-center gap-2">
+                    @{ var clockedIn = S.TimeEntries.Any(t => t.StaffId == me.Id && t.Out == null); }
+                    <button @onclick="() => ClockMe(me.Id, clockedIn)"
+                            class="inline-flex h-9 items-center gap-2 rounded-xl px-3 text-sm font-medium transition @(clockedIn ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300" : "bg-stone-100 text-stone-600 dark:bg-white/5 dark:text-stone-300")">
+                        <Icon Name="timer" Size="16" />@(clockedIn ? "در شیفت" : "ثبت ورود")
+                    </button>
+                    <a href="pos" class="hidden h-9 items-center gap-2 rounded-xl bg-brand-600 px-3 text-sm font-medium text-white sm:inline-flex"><Icon Name="receipt" Size="16" />سفارش جدید</a>
+                    @if (Up.UpdateAvailable && me.Role == Role.Admin) { <a href="settings" class="badge badge-ok h-9 rounded-xl px-3"><Icon Name="download" Size="14" />نسخه جدید @Up.Latest!.Tag</a> }
+                    <button title="تغییر تم" @onclick="ToggleTheme" class="grid h-9 w-9 place-items-center rounded-xl bg-stone-100 dark:bg-white/5"><Icon Name="@(dark ? "sun" : "moon")" /></button>
+                </div>
+            </header>
+            <main class="scroll-thin min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+                @if (NavInfo.Allowed(me.Role, Path)) { @Body }
+            </main>
+        </div>
+    </div>
+}
+<Toasts />
+<PrintArea />
+<div id="blazor-error-ui" data-nosnippet>خطایی رخ داد. <a href="" class="reload font-bold">بارگذاری دوباره</a><span class="dismiss">✕</span></div>
+
+@code {
+    bool menuOpen, dark, ready;
+    string? savedUser;
+    string Path => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+    bool IsPublic => Path == "m";
+
+    int Badge(string href) => href switch
+    {
+        "orders" => S.Orders.Count(o => o.Status == OrderStatus.Open),
+        "kitchen" => S.Orders.Count(o => o.Status != OrderStatus.Void && o.Kitchen is KitchenStatus.New or KitchenStatus.Preparing),
+        "inventory" => S.Ingredients.Count(i => i.Stock <= i.MinStock),
+        _ => 0,
+    };
+
+    protected override void OnInitialized()
+    {
+        dark = S.Settings.Dark;
+        S.Changed += Refresh; Ses.Changed += Refresh; Up.Changed += Refresh; Nav.LocationChanged += OnLoc;
+    }
+    void OnLoc(object? s, LocationChangedEventArgs e) => Refresh();
+    void Refresh() => _ = InvokeAsync(() => { Guard(); StateHasChanged(); });
+
+    protected override void OnParametersSet() => Guard();
+
+    // Send people to a screen their role may use.
+    void Guard()
+    {
+        if (IsPublic || Ses.Me is not { } me) return;
+        if (Path == "" || !NavInfo.Allowed(me.Role, Path)) Nav.NavigateTo(NavInfo.For(me.Role).First().Href, replace: true);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first)
+        {
+            await JS.InvokeVoidAsync("cafe.theme", dark && !IsPublic);
+            // keep the person signed in when the tab is refreshed (per browser tab, cleared when the tab closes)
+            try { var r = await Store.GetAsync<string>("uid"); if (r.Success && r.Value != null) { savedUser = r.Value; Ses.Restore(r.Value); } } catch { }
+            ready = true; StateHasChanged();
+            return;
+        }
+        if (ready && Ses.UserId != savedUser)
+        {
+            savedUser = Ses.UserId;
+            if (savedUser == null) await Store.DeleteAsync("uid"); else await Store.SetAsync("uid", savedUser);
+        }
+        if (Ses.PrintPending) { Ses.PrintPending = false; await JS.InvokeVoidAsync("cafe.print"); }
+    }
+
+    void ClockMe(string id, bool was) { S.Clock(id); Ses.Toast(was ? "خروج ثبت شد" : "ورود ثبت شد", "info"); }
+
+    async Task ToggleTheme() { dark = !dark; await JS.InvokeVoidAsync("cafe.theme", dark); }
+
+    public void Dispose() { S.Changed -= Refresh; Ses.Changed -= Refresh; Up.Changed -= Refresh; Nav.LocationChanged -= OnLoc; }
+}

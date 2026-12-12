@@ -1,0 +1,30 @@
+@inherits CafePage
+@* Customer price list grouped by category. Light "paper" styling so it looks the same on screen and on print. *@
+<div class="bg-white p-8 text-stone-900" dir="rtl">
+    <div class="mb-6 border-b-2 border-stone-900 pb-4 text-center">
+        <div class="text-4xl">☕</div>
+        <h1 class="mt-1 text-3xl font-black">@Set.CafeName</h1>
+        <p class="mt-1 text-sm text-stone-500">@Set.Slogan</p>
+        <p class="mt-2 text-xs text-stone-400">قیمت‌ها به ریال · @Fmt.JDate(DateTime.Now)</p>
+    </div>
+    <div class="columns-1 gap-10 sm:columns-2 print:columns-2">
+        @foreach (var c in S.Categories)
+        {
+            var list = S.Items.Where(i => i.CategoryId == c.Id).ToList();
+            if (list.Count == 0) continue;
+            <section class="mb-6 break-inside-avoid">
+                <h2 class="mb-2 flex items-center gap-2 text-lg font-black" style="color:@c.Color">@c.Emoji @c.Name</h2>
+                @foreach (var i in list)
+                {
+                    <div class="@(i.Available ? "" : "opacity-40")">
+                        <div class="flex items-baseline gap-2 py-1">
+                            <span class="font-bold">@i.Name</span><span class="flex-1 border-b border-dotted border-stone-300"></span><span class="font-black">@Fmt.Num(i.Price)</span>
+                        </div>
+                        @if (i.Description != "") { <div class="-mt-1 mb-1 text-xs text-stone-500">@i.Description</div> }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+    <div class="mt-4 border-t border-stone-200 pt-3 text-center text-xs text-stone-500">@Set.Address · @Set.Phone @if (Set.Instagram != "") { <span> · </span><span dir="ltr">@@@Set.Instagram</span> }</div>
+</div>

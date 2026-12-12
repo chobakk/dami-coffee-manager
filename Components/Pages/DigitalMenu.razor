@@ -1,0 +1,67 @@
+@page "/digital-menu"
+@inherits CafePage
+@using QRCoder
+@{
+    var url = baseUrl.TrimEnd('/') + "/m";
+    var qr = QrPng(url);
+}
+<PageHeader Title="منوی دیجیتال (QR)" Sub="مشتری با اسکن QR منوی زنده را روی گوشی می‌بیند؛ قیمت و موجودی همیشه به‌روز است">
+    <button class="btn btn-secondary" @onclick="Copy"><Icon Name="copy" Size="16" />کپی لینک</button>
+    <a class="btn btn-secondary" href="m" target="_blank"><Icon Name="external-link" Size="16" />باز کردن منو</a>
+    <button class="btn btn-primary" @onclick="PrintStand"><Icon Name="printer" Size="16" />چاپ استند میز</button>
+</PageHeader>
+<div class="grid gap-5 lg:grid-cols-[380px_1fr]">
+    <div class="card p-6 text-center">
+        <div id="qr-stand" class="mx-auto max-w-xs rounded-3xl bg-gradient-to-b from-espresso-800 to-espresso-950 p-6 text-white">
+            <div class="text-3xl">☕</div>
+            <div class="mt-1 text-xl font-black">@Set.CafeName</div>
+            <div class="mb-4 text-xs text-white/60">برای دیدن منو اسکن کنید</div>
+            <div class="rounded-2xl bg-white p-3"><img src="@qr" alt="QR" class="mx-auto w-full" /></div>
+            <div class="mt-3 flex items-center justify-center gap-1 text-xs text-white/70"><Icon Name="wifi" Size="12" />@Set.Wifi</div>
+        </div>
+        <div class="mt-5 text-right">
+            <label class="lbl">آدرسی که گوشی مشتری باز می‌کند</label>
+            <input class="inp" dir="ltr" @bind="baseUrl" @bind:event="oninput" />
+            @if (baseUrl.Contains("localhost") || baseUrl.Contains("127.0.0.1"))
+            {
+                <p class="mt-2 text-xs text-amber-600">«localhost» فقط روی همین کامپیوتر کار می‌کند. برای گوشی‌ها یکی از آدرس‌های شبکه را انتخاب کنید:</p>
+            }
+            <div class="mt-2 flex flex-wrap gap-1.5">
+                @foreach (var ip in lan) { <button class="chip text-xs" dir="ltr" @onclick='() => baseUrl = $"http://{ip}:{port}/"'>@ip:@port</button> }
+            </div>
+        </div>
+    </div>
+    <div class="card p-4">
+        <h3 class="mb-3 font-bold">پیش‌نمایش روی گوشی</h3>
+        <div class="mx-auto h-[640px] w-[340px] overflow-hidden rounded-[2.5rem] border-[10px] border-espresso-900 shadow-2xl">
+            <iframe src="m" class="h-full w-full" title="menu preview"></iframe>
+        </div>
+    </div>
+</div>
+@code {
+    string baseUrl = "";
+    int port;
+    List<string> lan = [];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        baseUrl = Nav.BaseUri;
+        port = new Uri(Nav.BaseUri).Port;
+        lan = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
+            .Where(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a))
+            .Select(a => a.ToString()).Distinct().ToList();
+    }
+
+    static string QrPng(string text)
+    {
+        using var gen = new QRCodeGenerator();
+        using var data = gen.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return "data:image/png;base64," + Convert.ToBase64String(new PngByteQRCode(data).GetGraphic(12));
+    }
+
+    async Task Copy() { await JS.InvokeVoidAsync("cafe.copy", baseUrl.TrimEnd('/') + "/m"); Ses.Toast("لینک کپی شد"); }
+    Task PrintStand() => JS.InvokeVoidAsync("cafe.printEl", "qr-stand").AsTask();
+}

@@ -1,0 +1,7 @@
+@switch (Order.Status)
+{
+    case OrderStatus.Paid: <span class="badge badge-ok">تسویه</span> break;
+    case OrderStatus.Void: <span class="badge badge-bad">باطل</span> break;
+    default: <span class="badge badge-warn">باز</span> break;
+}
+@code { [Parameter, EditorRequired] public Order Order { get; set; } = default!; }

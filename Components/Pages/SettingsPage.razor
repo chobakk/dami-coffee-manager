@@ -1,0 +1,193 @@
+@page "/settings"
+@inherits CafePage
+@inject Updater Up
+<PageHeader Title="تنظیمات" Sub="اطلاعات کافه، مالیات، باشگاه مشتریان، کوپن‌ها و پشتیبان‌گیری">
+    <button class="btn btn-primary" @onclick="Save"><Icon Name="check" Size="16" />ذخیره تغییرات</button>
+</PageHeader>
+<div class="grid gap-5 xl:grid-cols-2">
+    <div class="card p-5">
+        <h3 class="mb-4 font-bold">اطلاعات کافه</h3>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="lbl">نام کافه</label><input class="inp" @bind="f.CafeName" /></div>
+            <div><label class="lbl">شعار</label><input class="inp" @bind="f.Slogan" /></div>
+            <div class="sm:col-span-2"><label class="lbl">آدرس</label><input class="inp" @bind="f.Address" /></div>
+            <div><label class="lbl">تلفن</label><input class="inp" @bind="f.Phone" /></div>
+            <div><label class="lbl">اینستاگرام</label><input class="inp" dir="ltr" @bind="f.Instagram" /></div>
+            <div><label class="lbl">وای‌فای مهمان</label><input class="inp" dir="ltr" @bind="f.Wifi" /></div>
+            <div><label class="lbl">متن پایین فاکتور</label><input class="inp" @bind="f.ReceiptFooter" /></div>
+        </div>
+    </div>
+    <div class="card p-5">
+        <h3 class="mb-4 font-bold">مالی و باشگاه مشتریان</h3>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="lbl">مالیات بر ارزش افزوده</label><NumberInput Value="f.TaxRate" ValueChanged="v => f.TaxRate = v" Suffix="درصد" /></div>
+            <div><label class="lbl">حق سرویس</label><NumberInput Value="f.ServiceRate" ValueChanged="v => f.ServiceRate = v" Suffix="درصد" /></div>
+            <div class="sm:col-span-2"><Toggle @bind-Checked="f.ServiceDineInOnly" Label="حق سرویس فقط برای سفارش‌های سالن" /></div>
+            <div><label class="lbl">هر چند ریال خرید = ۱ امتیاز</label><NumberInput Value="f.PointsPerAmount" ValueChanged="v => f.PointsPerAmount = Math.Max(1, (long)v)" Suffix="ریال" /></div>
+            <div><label class="lbl">ارزش هر امتیاز</label><NumberInput Value="f.PointValue" ValueChanged="v => f.PointValue = (long)v" Suffix="ریال" /></div>
+            <div class="sm:col-span-2"><label class="lbl">هدف فروش روزانه</label><NumberInput Value="f.DailyTarget" ValueChanged="v => f.DailyTarget = (long)v" Suffix="ریال" /></div>
+        </div>
+        <p class="mt-3 text-xs text-stone-400">همه مبالغ برنامه به ریال است.</p>
+    </div>
+
+    <div class="card p-5">
+        <div class="mb-4 flex items-center justify-between">
+            <h3 class="font-bold">کوپن‌های تخفیف</h3>
+            <button class="btn btn-secondary btn-sm" @onclick="() => coupon = new Coupon()"><Icon Name="plus" Size="14" />کوپن</button>
+        </div>
+        @if (S.Coupons.Count == 0) { <Empty IconName="badge-percent" Text="کوپنی تعریف نشده" /> }
+        <table class="tbl">
+            <tbody>
+                @foreach (var c in S.Coupons)
+                {
+                    <tr>
+                        <td class="font-mono font-bold" dir="ltr">@c.Code</td>
+                        <td>@(c.Kind == DiscountKind.Percent ? $"{Fmt.Fa(c.Value)}٪" : Fmt.Money(c.Value))</td>
+                        <td class="text-stone-500">@Fmt.Fa(c.Uses) بار استفاده</td>
+                        <td><span class="badge @(c.Active ? "badge-ok" : "badge-plain")">@(c.Active ? "فعال" : "غیرفعال")</span></td>
+                        <td><button class="btn btn-ghost btn-sm" @onclick="() => coupon = CafeStore.Clone(c)"><Icon Name="pencil" Size="14" /></button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card p-5">
+        <h3 class="mb-1 font-bold">پشتیبان‌گیری و داده‌ها</h3>
+        <p class="mb-4 text-sm text-stone-500">همه اطلاعات در فایل <code dir="ltr">cafe.db</code> کنار برنامه ذخیره می‌شود و همه دستگاه‌ها هم‌زمان آن را می‌بینند. برای اطمینان هر هفته یک نسخه پشتیبان بگیرید.</p>
+        <div class="flex flex-wrap gap-2">
+            <button class="btn btn-secondary" @onclick="Backup"><Icon Name="database-backup" Size="16" />دانلود نسخه پشتیبان</button>
+            <label class="btn btn-secondary cursor-pointer"><Icon Name="upload" Size="16" />بازگردانی از فایل<InputFile class="hidden" accept=".json" OnChange="Restore" /></label>
+        </div>
+        <div class="mt-5 rounded-xl bg-rose-50 p-4 dark:bg-rose-500/10">
+            <h4 class="text-sm font-bold text-rose-700 dark:text-rose-300">ناحیه خطر</h4>
+            <p class="mb-3 mt-1 text-xs text-stone-500">«شروع واقعی» سفارش‌ها، هزینه‌ها و سوابق نمونه را پاک می‌کند ولی منو، انبار، کارکنان و مشتریان می‌مانند.</p>
+            <div class="flex flex-wrap gap-2">
+                <button class="btn btn-danger btn-sm" @onclick="Fresh"><Icon Name="sparkles" Size="14" />شروع واقعی (پاک کردن سوابق نمونه)</button>
+                <button class="btn btn-secondary btn-sm" @onclick="Reset"><Icon Name="rotate-ccw" Size="14" />بازگشت به داده‌های نمونه</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card p-5 xl:col-span-2">
+        <div class="flex flex-wrap items-center gap-3">
+            <div class="grid h-11 w-11 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300"><Icon Name="download" Size="20" /></div>
+            <div class="flex-1">
+                <h3 class="font-bold">نسخه و به‌روزرسانی</h3>
+                <p class="text-sm text-stone-500">نسخه فعلی: <b dir="ltr">v@Updater.Current.ToString(3)</b>
+                    @if (Up.LastCheck != null) { <span> · آخرین بررسی @Fmt.JTime(Up.LastCheck.Value)</span> }</p>
+            </div>
+            <button class="btn btn-secondary" disabled="@(checking || Up.Busy)" @onclick="Check"><Icon Name="rotate-ccw" Size="16" />@(checking ? "در حال بررسی…" : "بررسی نسخه جدید")</button>
+        </div>
+        @if (Up.Error != null) { <p class="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-500/10">@Up.Error</p> }
+        @if (Up.UpdateAvailable)
+        {
+            var r = Up.Latest!;
+            <div class="mt-4 rounded-2xl bg-emerald-50 p-4 dark:bg-emerald-500/10">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="badge badge-ok">نسخه جدید</span>
+                    <b dir="ltr">@r.Tag</b>
+                    <span class="text-xs text-stone-500">@Fmt.JDate(r.Published) · @Fmt.Num(r.Size / 1048576.0) مگابایت</span>
+                    @if (Updater.CanSelfUpdate)
+                    {
+                        <button class="btn btn-success mr-auto" disabled="@Up.Busy" @onclick="Install"><Icon Name="download" Size="16" />دانلود و نصب</button>
+                    }
+                    else { <a class="btn btn-secondary mr-auto" href="@r.Page" target="_blank"><Icon Name="external-link" Size="16" />صفحه دانلود</a> }
+                </div>
+                @if (r.Notes != "") { <pre class="mt-3 whitespace-pre-wrap font-sans text-sm text-stone-600 dark:text-stone-300">@r.Notes</pre> }
+                @if (Up.Busy)
+                {
+                    <div class="mt-3 text-sm font-medium">@Up.Status</div>
+                    <div class="mt-1"><Progress Value="Up.Progress" Tone="bg-emerald-500" /></div>
+                    <p class="mt-2 text-xs text-stone-500">بعد از نصب، برنامه خودش دوباره باز می‌شود و این صفحه چند ثانیه بعد وصل می‌شود.</p>
+                }
+            </div>
+        }
+        else if (Up.Latest != null && Up.Error == null) { <p class="mt-3 text-sm text-emerald-600">برنامه به‌روز است ✓</p> }
+        <p class="mt-3 text-xs text-stone-400">قبل از هر به‌روزرسانی یک نسخه پشتیبان از اطلاعات در پوشه backups ساخته می‌شود و فایل cafe.db دست نمی‌خورد.</p>
+    </div>
+</div>
+
+<Modal Open="coupon != null" OnClose="() => coupon = null">
+    <Title>کوپن تخفیف</Title>
+    <ChildContent>
+        @if (coupon != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">کد</label><input class="inp font-mono uppercase" dir="ltr" @bind="coupon.Code" placeholder="WELCOME" /></div>
+                <div><label class="lbl">نوع</label><select class="inp" @bind="coupon.Kind"><option value="@DiscountKind.Percent">درصدی</option><option value="@DiscountKind.Amount">مبلغ ثابت</option></select></div>
+                <div><label class="lbl">مقدار</label><NumberInput Value="coupon.Value" ValueChanged="v => coupon.Value = (long)v" Suffix="@(coupon.Kind == DiscountKind.Percent ? "درصد" : "ریال")" /></div>
+                <div class="flex items-end pb-2"><Toggle @bind-Checked="coupon.Active" Label="فعال" /></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Coupons.Any(c => c.Id == coupon?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="DeleteCoupon"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="SaveCoupon">ذخیره</button>
+    </Footer>
+</Modal>
+
+@code {
+    Settings f = new();
+    Coupon? coupon;
+    bool checking;
+    protected override void OnInitialized() { base.OnInitialized(); f = CafeStore.Clone(S.Settings); Up.Changed += UpChanged; }
+    void UpChanged() => _ = InvokeAsync(StateHasChanged);
+    public override void Dispose() { Up.Changed -= UpChanged; base.Dispose(); }
+    async Task Check() { checking = true; await Up.CheckAsync(); checking = false; if (Up.Error == null && !Up.UpdateAvailable) Ses.Toast("برنامه به‌روز است"); }
+    async Task Install()
+    {
+        if (!await Confirm($"نسخه {Up.Latest!.Tag} نصب شود؟ برنامه چند ثانیه بسته و دوباره باز می‌شود. بهتر است وسط سفارش نباشید.")) return;
+        if (!await Up.InstallAsync()) Ses.Toast("به‌روزرسانی انجام نشد", "bad");
+    }
+
+    void Save()
+    {
+        S.UpdateSettings(s =>
+        {
+            s.CafeName = f.CafeName; s.Slogan = f.Slogan; s.Address = f.Address; s.Phone = f.Phone; s.Instagram = f.Instagram.TrimStart('@'); s.Wifi = f.Wifi;
+            s.ReceiptFooter = f.ReceiptFooter; s.TaxRate = f.TaxRate; s.ServiceRate = f.ServiceRate; s.ServiceDineInOnly = f.ServiceDineInOnly;
+            s.PointsPerAmount = f.PointsPerAmount; s.PointValue = f.PointValue; s.DailyTarget = f.DailyTarget;
+        });
+        Ses.Toast("تنظیمات ذخیره شد");
+    }
+
+    void SaveCoupon()
+    {
+        if (coupon == null) return;
+        coupon.Code = coupon.Code.Trim().ToUpperInvariant();
+        if (coupon.Code == "" || coupon.Value <= 0) { Ses.Toast("کد و مقدار را وارد کنید", "bad"); return; }
+        if (coupon.Kind == DiscountKind.Percent && coupon.Value > 100) { Ses.Toast("درصد بیشتر از ۱۰۰ نمی‌شود", "bad"); return; }
+        if (S.Coupons.Any(c => c.Id != coupon.Id && c.Code == coupon.Code)) { Ses.Toast("این کد تکراری است", "bad"); return; }
+        S.Upsert(coupon); coupon = null;
+    }
+    async Task DeleteCoupon()
+    {
+        if (coupon == null || !await Confirm("کوپن حذف شود؟")) return;
+        S.Remove<Coupon>(coupon.Id); coupon = null;
+    }
+
+    Task Backup() => Download($"dami-backup-{DateTime.Now:yyyyMMdd-HHmm}.json", S.ExportJson(), "application/json");
+
+    async Task Restore(InputFileChangeEventArgs e)
+    {
+        if (!await Confirm("همه اطلاعات فعلی با فایل پشتیبان جایگزین می‌شود. ادامه می‌دهید؟")) return;
+        using var reader = new StreamReader(e.File.OpenReadStream(200 * 1024 * 1024));
+        var ok = S.ImportJson(await reader.ReadToEndAsync());
+        if (ok) { f = CafeStore.Clone(S.Settings); Ses.Toast("اطلاعات بازگردانی شد"); } else Ses.Toast("این فایل پشتیبان دمی نیست", "bad");
+    }
+
+    async Task Fresh()
+    {
+        if (!await Confirm("همه سفارش‌ها، هزینه‌ها، شیفت‌ها و سوابق نمونه پاک شوند؟ این کار برگشت ندارد (اول پشتیبان بگیرید).")) return;
+        S.StartFresh(); Ses.Toast("آماده شروع واقعی ✓");
+    }
+    async Task Reset()
+    {
+        if (!await Confirm("همه اطلاعات با داده‌های نمونه جایگزین شود؟")) return;
+        var me = Ses.Me?.Pin;
+        S.ResetDemo(); f = CafeStore.Clone(S.Settings);
+        if (me == null || !Ses.Login(me)) Ses.Logout();
+        Ses.Toast("داده‌های نمونه بازگردانده شد");
+    }
+}

@@ -1,0 +1,53 @@
+@page "/orders"
+@inherits CafePage
+@{
+    var from = range == "all" ? DateTime.MinValue : range == "today" ? DateTime.Today : DateTime.Today.AddDays(-int.Parse(range) + 1);
+    var qq = Fmt.ToEn(q.Trim());
+    var list = S.Orders.Where(o => (status == "all" || o.Status.ToString().ToLower() == status) && (o.Status == OrderStatus.Open || o.CreatedAt >= from))
+        .Where(o => qq == "" || o.Number.ToString().Contains(qq) || (S.Customers.FirstOrDefault(c => c.Id == o.CustomerId)?.Name.Contains(qq) ?? false))
+        .OrderByDescending(o => o.CreatedAt).ToList();
+    var total = list.Where(o => o.Status == OrderStatus.Paid).Sum(o => Calc.OrderTotals(o, Set).Total);
+}
+<PageHeader Title="سفارش‌ها" Sub="@($"{Fmt.Fa(list.Count)} سفارش · فروش تسویه‌شده {Fmt.Money(total)}")">
+    <button class="btn btn-secondary" @onclick="() => Export(list)"><Icon Name="download" Size="16" />خروجی اکسل (CSV)</button>
+</PageHeader>
+<div class="card p-4">
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+        <Tabs @bind-Value="status" Items="@([("all", "همه"), ("open", "باز"), ("paid", "تسویه"), ("void", "باطل")])" />
+        <Tabs @bind-Value="range" Items="@([("today", "امروز"), ("7", "۷ روز"), ("30", "۳۰ روز"), ("all", "همه")])" />
+        <div class="relative mr-auto w-full sm:w-64"><Icon Name="search" Size="16" Class="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400" /><input class="inp pr-9" placeholder="شماره سفارش یا نام مشتری" @bind="q" @bind:event="oninput" /></div>
+    </div>
+    @if (list.Count == 0) { <Empty IconName="clipboard-list" Text="سفارشی با این فیلتر نیست" /> }
+    else
+    {
+        <div class="scroll-thin overflow-x-auto">
+            <table class="tbl">
+                <thead><tr><th>#</th><th>زمان</th><th>نوع</th><th>میز/مشتری</th><th>اقلام</th><th>مبلغ</th><th>پرداخت</th><th>وضعیت</th></tr></thead>
+                <tbody>
+                    @foreach (var o in list.Take(300))
+                    {
+                        <tr class="cursor-pointer hover:bg-stone-50 dark:hover:bg-white/5" @onclick="() => sel = o.Id">
+                            <td class="font-bold">@Fmt.Fa(o.Number)</td>
+                            <td class="text-stone-500">@(range == "today" ? Fmt.JTime(o.CreatedAt) : Fmt.JDateTime(o.CreatedAt))</td>
+                            <td>@Fmt.TypeName(o.Type)</td>
+                            <td>@(S.Tables.FirstOrDefault(t => t.Id == o.TableId)?.Name) @(S.Customers.FirstOrDefault(c => c.Id == o.CustomerId)?.Name)</td>
+                            <td class="max-w-56 truncate text-stone-500">@string.Join("، ", o.Lines.Select(l => $"{l.Name}×{Fmt.Fa(l.Qty)}"))</td>
+                            <td class="font-semibold">@Fmt.Money(Calc.OrderTotals(o, Set).Total)</td>
+                            <td class="text-stone-500">@(o.Payments.Count == 0 ? "—" : string.Join(" + ", o.Payments.Select(p => Fmt.PayName(p.Method))))</td>
+                            <td><StatusBadge Order="o" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+<OrderDetail OrderId="@sel" OnClose="() => sel = null" />
+@code {
+    string status = "all", range = "today", q = "";
+    string? sel;
+    Task Export(List<Order> list) => Download($"orders-{DateTime.Now:yyyyMMddHHmm}.csv", Fmt.Csv(
+        new[] { new object?[] { "شماره", "تاریخ", "ساعت", "نوع", "میز", "مشتری", "وضعیت", "مبلغ (ریال)", "روش پرداخت" } }.Concat(list.Select(o => new object?[] {
+            o.Number, Fmt.JDate(o.CreatedAt), Fmt.JTime(o.CreatedAt), Fmt.TypeName(o.Type), S.Tables.FirstOrDefault(t => t.Id == o.TableId)?.Name,
+            S.Customers.FirstOrDefault(c => c.Id == o.CustomerId)?.Name, o.Status, Calc.OrderTotals(o, Set).Total, string.Join("+", o.Payments.Select(p => Fmt.PayName(p.Method))) }))));
+}

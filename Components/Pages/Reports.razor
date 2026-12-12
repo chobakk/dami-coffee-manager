@@ -1,0 +1,109 @@
+@page "/reports"
+@inherits CafePage
+@{
+    var (from, to, days) = Range();
+    var len = to - from;
+    var cur = Stats.PaidIn(S.Orders, from, to);
+    var prev = Stats.PaidIn(S.Orders, from - len, from);
+    var a = Stats.Summarize(cur, Set);
+    var b = Stats.Summarize(prev, Set);
+    var exp = S.Expenses.Where(e => e.At >= from && e.At < to).Sum(e => e.Amount);
+    var voids = S.Orders.Count(o => o.Status == OrderStatus.Void && o.CreatedAt >= from && o.CreatedAt < to);
+    var byPay = Stats.ByPayment(cur);
+    var items = Stats.TopItems(cur);
+    var byType = cur.GroupBy(o => o.Type).ToDictionary(g => g.Key, g => g.Sum(o => Calc.OrderTotals(o, Set).Total));
+    var byStaff = cur.Where(o => o.StaffId != null).GroupBy(o => o.StaffId!).Select(g => (Name: S.Staff.FirstOrDefault(s => s.Id == g.Key)?.Name ?? "?", Count: g.Count(), Sales: g.Sum(o => Calc.OrderTotals(o, Set).Total))).OrderByDescending(x => x.Sales).ToList();
+}
+<PageHeader Title="گزارش‌ها" Sub="@($"{Fmt.JDate(from)} تا {Fmt.JDate(to.AddSeconds(-1))} · مقایسه با دوره قبل")">
+    <Tabs @bind-Value="range" Items="@([("today", "امروز"), ("yesterday", "دیروز"), ("7", "۷ روز"), ("30", "۳۰ روز"), ("month", "این ماه")])" />
+    <button class="btn btn-secondary" @onclick="() => Export(cur)"><Icon Name="download" Size="16" />CSV</button>
+</PageHeader>
+
+<div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <Stat Label="فروش کل" Value="@Fmt.Money(a.Sales)" IconName="trending-up"><Sub><Delta A="a.Sales" B="b.Sales" /></Sub></Stat>
+    <Stat Label="تعداد سفارش" Value="@Fmt.Fa(a.Count)" IconName="receipt" Tone="sky"><Sub><Delta A="a.Count" B="b.Count" /> · میانگین @Fmt.Money(a.Avg)</Sub></Stat>
+    <Stat Label="سود ناخالص" Value="@Fmt.Money(a.Gross)" IconName="coins" Tone="emerald"><Sub>بهای مواد @Fmt.Money(a.Cogs) · @Fmt.Pct(a.Net == 0 ? 0 : (double)a.Gross / a.Net * 100)</Sub></Stat>
+    <Stat Label="سود پس از هزینه‌ها" Value="@Fmt.Money(a.Gross - exp)" IconName="piggy-bank" Tone="violet"><Sub>هزینه‌ها @Fmt.Money(exp)</Sub></Stat>
+</div>
+
+<div class="mt-5 grid gap-5 xl:grid-cols-3">
+    <div class="card p-4 xl:col-span-2">
+        <h3 class="mb-2 font-bold">روند فروش روزانه</h3>
+        <AreaChart Data="Stats.Daily(S.Orders, Set, Math.Max(days, 7), to.AddSeconds(-1))" />
+    </div>
+    <div class="card p-4">
+        <h3 class="mb-2 font-bold">سهم دسته‌ها</h3>
+        @{ var cats = Stats.ByCategory(cur, S); }
+        @if (cats.Count == 0) { <Empty IconName="chart-column" Text="فروشی نیست" /> } else { <Donut Data="cats" /> }
+        @foreach (var c in cats) { <div class="flex items-center gap-2 py-0.5 text-sm"><span class="h-2.5 w-2.5 rounded-full" style="background:@c.Color"></span><span class="flex-1">@c.Name</span><span>@Fmt.Money(c.Value, false)</span></div> }
+    </div>
+</div>
+
+<div class="mt-5 grid gap-5 xl:grid-cols-3">
+    <div class="card p-4">
+        <h3 class="mb-3 font-bold">روش پرداخت</h3>
+        @foreach (var m in Enum.GetValues<PayMethod>())
+        {
+            var v = byPay.GetValueOrDefault(m); var sum = Math.Max(1, byPay.Values.Sum());
+            <div class="mb-3"><div class="mb-1 flex justify-between text-sm"><span>@Fmt.PayName(m)</span><span class="font-semibold">@Fmt.Money(v, false)</span></div><Progress Value="@(100.0 * v / sum)" /></div>
+        }
+        <h3 class="mb-3 mt-5 font-bold">نوع سفارش</h3>
+        @foreach (var t in Enum.GetValues<OrderType>())
+        {
+            var v = byType.GetValueOrDefault(t); var sum = Math.Max(1, byType.Values.Sum());
+            <div class="mb-3"><div class="mb-1 flex justify-between text-sm"><span>@Fmt.TypeName(t)</span><span class="font-semibold">@Fmt.Money(v, false)</span></div><Progress Value="@(100.0 * v / sum)" Tone="bg-sky-500" /></div>
+        }
+        <div class="mt-4 grid grid-cols-2 gap-2 text-center text-xs">
+            <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">تخفیف‌ها</div><div class="font-bold">@Fmt.Money(a.Discount, false)</div></div>
+            <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">مالیات</div><div class="font-bold">@Fmt.Money(a.Tax, false)</div></div>
+            <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">اقلام فروخته</div><div class="font-bold">@Fmt.Fa(a.Items)</div></div>
+            <div class="rounded-lg bg-stone-50 p-2 dark:bg-white/5"><div class="text-stone-400">ابطال</div><div class="font-bold">@Fmt.Fa(voids)</div></div>
+        </div>
+    </div>
+    <div class="card p-4">
+        <h3 class="mb-2 font-bold">ساعات شلوغ</h3>
+        <HourBars Data="Stats.Hourly(cur)" />
+        <h3 class="mb-2 mt-4 font-bold">فروش کارکنان</h3>
+        @foreach (var s in byStaff) { <div class="flex justify-between py-1 text-sm"><span>@s.Name <span class="text-xs text-stone-400">(@Fmt.Fa(s.Count))</span></span><span class="font-semibold">@Fmt.Money(s.Sales, false)</span></div> }
+    </div>
+    <div class="card p-4">
+        <h3 class="mb-3 font-bold">سودآوری آیتم‌ها</h3>
+        <div class="scroll-thin max-h-[480px] overflow-auto">
+            <table class="tbl">
+                <thead><tr><th>آیتم</th><th>تعداد</th><th>فروش</th><th>سود</th></tr></thead>
+                <tbody>
+                    @foreach (var i in items)
+                    {
+                        var cost = Calc.ItemCost(S.Items.FirstOrDefault(x => x.Id == i.ItemId), S.Ingredients) * i.Qty;
+                        var m = i.Revenue == 0 ? 0 : (i.Revenue - cost) / i.Revenue * 100;
+                        <tr><td>@i.Emoji @i.Name</td><td>@Fmt.Fa(i.Qty)</td><td>@Fmt.Money(i.Revenue, false)</td><td class="@(m >= 60 ? "text-emerald-600" : m >= 40 ? "text-amber-600" : "text-rose-600")">@Fmt.Pct(m)</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+@code {
+    string range = "7";
+    (DateTime From, DateTime To, int Days) Range()
+    {
+        var t = DateTime.Today;
+        return range switch
+        {
+            "today" => (t, t.AddDays(1), 1),
+            "yesterday" => (t.AddDays(-1), t, 1),
+            "month" => MonthRange(t),
+            _ => (t.AddDays(-int.Parse(range) + 1), t.AddDays(1), int.Parse(range)),
+        };
+    }
+    static (DateTime, DateTime, int) MonthRange(DateTime t)
+    {
+        var pc = new System.Globalization.PersianCalendar();
+        var start = pc.ToDateTime(pc.GetYear(t), pc.GetMonth(t), 1, 0, 0, 0, 0);
+        return (start, t.AddDays(1), (t - start).Days + 1);
+    }
+    Task Export(List<Order> cur) => Download("sales-items.csv", Fmt.Csv(
+        new[] { new object?[] { "آیتم", "تعداد", "فروش (ریال)", "بهای مواد (ریال)" } }
+        .Concat(Stats.TopItems(cur).Select(i => new object?[] { i.Name, i.Qty, i.Revenue, (long)(Calc.ItemCost(S.Items.FirstOrDefault(x => x.Id == i.ItemId), S.Ingredients) * i.Qty) }))));
+}

@@ -1,0 +1,8 @@
+<div class="flex flex-col items-center justify-center gap-3 py-14 text-center text-stone-400">
+    <div class="grid h-16 w-16 place-items-center rounded-2xl bg-stone-100 dark:bg-white/5"><Icon Name="@IconName" Size="26" /></div>
+    <p class="text-sm">@Text</p>
+</div>
+@code {
+    [Parameter] public string IconName { get; set; } = "clipboard-list";
+    [Parameter] public string Text { get; set; } = "";
+}

@@ -1,0 +1,57 @@
+@inherits CafePage
+@* Internal cost card per item: recipe, ingredient costs, price, profit and how many can still be made from stock. *@
+<div class="bg-white p-8 text-stone-900" dir="rtl">
+    <div class="mb-5 flex items-end justify-between border-b-2 border-stone-900 pb-3">
+        <div><h1 class="text-2xl font-black">کارت بهای تمام‌شده منو</h1><p class="text-sm text-stone-500">@Set.CafeName · داخلی (برای مشتری نیست)</p></div>
+        <p class="text-xs text-stone-400">مبالغ به ریال · @Fmt.JDate(DateTime.Now)</p>
+    </div>
+    @foreach (var c in S.Categories)
+    {
+        var list = S.Items.Where(i => i.CategoryId == c.Id).ToList();
+        if (list.Count == 0) continue;
+        <section class="mb-6">
+            <h2 class="mb-2 text-lg font-black" style="color:@c.Color">@c.Emoji @c.Name</h2>
+            <div class="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
+                @foreach (var i in list)
+                {
+                    var cost = Calc.ItemCost(i, S.Ingredients);
+                    var profit = i.Price - cost;
+                    var margin = i.Price == 0 ? 0 : profit / i.Price * 100;
+                    var (count, lim) = Calc.CanMake(i, S.Ingredients);
+                    <div class="break-inside-avoid rounded-xl border border-stone-200 p-3">
+                        <div class="mb-2 flex items-center justify-between">
+                            <span class="font-bold">@i.Emoji @i.Name</span>
+                            <span class="rounded-full px-2 py-0.5 text-xs font-bold @(margin >= 65 ? "bg-emerald-100 text-emerald-700" : margin >= 50 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700")">سود @Fmt.Pct(margin)</span>
+                        </div>
+                        @if (i.Recipe.Count == 0) { <p class="text-xs text-stone-400">رسپی تعریف نشده</p> }
+                        else
+                        {
+                            <table class="w-full text-xs">
+                                <thead><tr class="text-stone-400"><th class="text-right font-normal">ماده</th><th class="text-right font-normal">مقدار</th><th class="text-left font-normal">هزینه</th></tr></thead>
+                                <tbody>
+                                    @foreach (var r in i.Recipe)
+                                    {
+                                        var ing = S.Ingredients.FirstOrDefault(x => x.Id == r.IngredientId);
+                                        <tr><td class="py-0.5">@(ing?.Name ?? "؟")</td><td>@Fmt.Num(r.Qty) @(ing != null ? Fmt.UnitName(ing.Unit) : "")</td><td class="text-left">@Fmt.Num(r.Qty * (ing?.CostPerUnit ?? 0))</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        <div class="mt-2 grid grid-cols-3 gap-1 border-t border-stone-100 pt-2 text-center text-xs">
+                            <div><div class="text-stone-400">بهای مواد</div><div class="font-bold">@Fmt.Num(cost)</div></div>
+                            <div><div class="text-stone-400">قیمت فروش</div><div class="font-bold">@Fmt.Num(i.Price)</div></div>
+                            <div><div class="text-stone-400">سود هر عدد</div><div class="font-bold text-emerald-700">@Fmt.Num(profit)</div></div>
+                        </div>
+                        @if (count is int n)
+                        {
+                            <div class="mt-2 rounded-lg px-2 py-1 text-xs @(n == 0 ? "bg-rose-50 text-rose-700" : n <= 10 ? "bg-amber-50 text-amber-700" : "bg-stone-50 text-stone-600")">
+                                با موجودی فعلی: <b>@(n == 0 ? "قابل تهیه نیست" : $"{Fmt.Fa(n)} عدد")</b>@if (lim != null) { <span> · محدودکننده: @lim.Name (@Fmt.Num(lim.Stock) @Fmt.UnitName(lim.Unit))</span> }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    }
+    <p class="text-xs text-stone-400">بهای مواد = مقدار هر ماده در رسپی × قیمت میانگین خرید آن در انبار. با هر فروش همین مقادیر از انبار کم می‌شود.</p>
+</div>

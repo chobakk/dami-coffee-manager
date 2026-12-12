@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <AssemblyName>DamiCafe</AssemblyName>
+    <RootNamespace>CafeDami</RootNamespace>
+    <DefaultItemExcludes>$(DefaultItemExcludes);out/**</DefaultItemExcludes>
+    <!-- Release version. The release workflow sets it from the git tag (v1.2.3 → 1.2.3). -->
+    <Version>1.0.0</Version>
+    <Product>Dami Café Manager</Product>
+    <ApplicationIcon>dami.ico</ApplicationIcon>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.*" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
+
+  <!-- Release build, step 2: embed the web files published in step 1 so DamiCafe.exe is one file (see build.sh). -->
+  <ItemGroup Condition="'$(EmbedWeb)' != ''">
+    <EmbeddedResource Include="$(EmbedWeb)/**/*" Exclude="$(EmbedWeb)/**/*.br;$(EmbedWeb)/**/*.gz" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Keep dev-only files out of the release folder. -->
+  <ItemGroup>
+    <Content Update="appsettings.json;appsettings.Development.json;package.json;package-lock.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+</Project>

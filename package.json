@@ -1,0 +1,13 @@
+{
+  "name": "cafedami-styles",
+  "private": true,
+  "description": "Only used to rebuild wwwroot/app.css from Styles/app.css. The compiled CSS is committed, so running the app needs no Node.",
+  "scripts": {
+    "css": "tailwindcss -i Styles/app.css -o wwwroot/app.css --minify",
+    "css:watch": "tailwindcss -i Styles/app.css -o wwwroot/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

@@ -1,0 +1,89 @@
+@page "/expenses"
+@inherits CafePage
+@{
+    var from = DateTime.Today.AddDays(-int.Parse(range) + 1);
+    var list = S.Expenses.Where(e => e.At >= from && (cat == "all" || e.Category == cat)).OrderByDescending(e => e.At).ToList();
+    var total = list.Sum(e => e.Amount);
+    var cats = S.Expenses.Select(e => e.Category).Concat(Defaults).Distinct().ToList();
+    var byCat = S.Expenses.Where(e => e.At >= from).GroupBy(e => e.Category).Select((g, i) => (g.Key, (double)g.Sum(e => e.Amount), Palette[i % Palette.Length])).OrderByDescending(x => x.Item2).ToList();
+    var sales = Stats.Summarize(Stats.PaidIn(S.Orders, from, DateTime.Now.AddMinutes(1)), Set);
+}
+<PageHeader Title="هزینه‌ها" Sub="اجاره، قبوض، خرید، حقوق و…">
+    <Tabs @bind-Value="range" Items="@([("7", "۷ روز"), ("30", "۳۰ روز"), ("90", "۹۰ روز")])" />
+    <button class="btn btn-primary" @onclick="() => edit = new Expense { Category = cats.First() }"><Icon Name="plus" Size="16" />هزینه جدید</button>
+</PageHeader>
+<div class="mb-5 grid gap-3 sm:grid-cols-3">
+    <Stat Label="جمع هزینه‌ها" Value="@Fmt.Money(byCat.Sum(x => x.Item2))" IconName="wallet" Tone="rose" />
+    <Stat Label="سود ناخالص فروش" Value="@Fmt.Money(sales.Gross)" IconName="trending-up" Tone="emerald"><Sub>فروش منهای مالیات و مواد</Sub></Stat>
+    <Stat Label="سود خالص تقریبی" Value="@Fmt.Money(sales.Gross - (long)byCat.Sum(x => x.Item2))" IconName="piggy-bank"><Sub>سود ناخالص منهای هزینه‌ها</Sub></Stat>
+</div>
+<div class="grid gap-5 xl:grid-cols-[1fr_340px]">
+    <div class="card p-4">
+        <div class="mb-3 flex flex-wrap gap-2">
+            <button class="chip @(cat == "all" ? "chip-on" : "")" @onclick='() => cat = "all"'>همه</button>
+            @foreach (var c in cats) { <button class="chip @(cat == c ? "chip-on" : "")" @onclick="() => cat = c">@c</button> }
+        </div>
+        @if (list.Count == 0) { <Empty IconName="wallet" Text="هزینه‌ای ثبت نشده" /> }
+        else
+        {
+            <table class="tbl">
+                <thead><tr><th>تاریخ</th><th>عنوان</th><th>دسته</th><th>مبلغ</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var e in list)
+                    {
+                        <tr><td class="text-stone-500">@Fmt.JDate(e.At)</td><td class="font-medium">@e.Title @if (e.Note != "") { <span class="text-xs text-stone-400"> · @e.Note</span> }</td>
+                            <td><span class="badge badge-plain">@e.Category</span></td><td class="font-bold">@Fmt.Money(e.Amount, false)</td>
+                            <td><button class="btn btn-ghost btn-sm" @onclick="() => edit = CafeStore.Clone(e)"><Icon Name="pencil" Size="14" /></button></td></tr>
+                    }
+                </tbody>
+            </table>
+            <div class="mt-3 text-left font-bold">جمع: @Fmt.Money(total)</div>
+        }
+    </div>
+    <div class="card h-fit p-4">
+        <h3 class="mb-2 font-bold">بر اساس دسته</h3>
+        @if (byCat.Count > 0) { <Donut Data="byCat" /> }
+        @foreach (var c in byCat) { <div class="flex items-center gap-2 py-1 text-sm"><span class="h-2.5 w-2.5 rounded-full" style="background:@c.Item3"></span><span class="flex-1">@c.Key</span><span class="font-semibold">@Fmt.Money(c.Item2, false)</span></div> }
+    </div>
+</div>
+
+<Modal Open="edit != null" OnClose="() => edit = null">
+    <Title>هزینه</Title>
+    <ChildContent>
+        @if (edit != null)
+        {
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div class="sm:col-span-2"><label class="lbl">عنوان</label><input class="inp" @bind="edit.Title" /></div>
+                <div><label class="lbl">مبلغ</label><NumberInput Value="edit.Amount" ValueChanged="v => edit.Amount = (long)v" Suffix="ریال" /></div>
+                <div><label class="lbl">دسته</label><input class="inp" list="exp-cats" @bind="edit.Category" /><datalist id="exp-cats">@foreach (var c in cats) { <option value="@c" /> }</datalist></div>
+                <div><label class="lbl">روز</label><select class="inp" @bind="daysAgo">@for (var d = 0; d < 31; d++) { <option value="@d">@(d == 0 ? "امروز" : d == 1 ? "دیروز" : Fmt.JFull(DateTime.Today.AddDays(-d)))</option> }</select></div>
+                <div><label class="lbl">یادداشت</label><input class="inp" @bind="edit.Note" /></div>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (S.Expenses.Any(e => e.Id == edit?.Id)) { <button class="btn btn-ghost ml-auto text-rose-600" @onclick="Delete"><Icon Name="trash-2" Size="16" />حذف</button> }
+        <button class="btn btn-primary" @onclick="Save">ذخیره</button>
+    </Footer>
+</Modal>
+
+@code {
+    static readonly string[] Defaults = ["مواد اولیه", "اجاره", "قبوض", "حقوق", "تعمیرات", "تبلیغات", "سایر"];
+    static readonly string[] Palette = ["#b4532a", "#0ea5e9", "#10b981", "#8b5cf6", "#f59e0b", "#f43f5e", "#64748b"];
+    string range = "30", cat = "all";
+    Expense? edit;
+    int daysAgo;
+    void Save()
+    {
+        if (edit == null) return;
+        if (edit.Title.Trim() == "" || edit.Amount <= 0) { Ses.Toast("عنوان و مبلغ را وارد کنید", "bad"); return; }
+        if (edit.Category.Trim() == "") edit.Category = "سایر";
+        if (!S.Expenses.Any(e => e.Id == edit.Id)) edit.At = DateTime.Today.AddDays(-daysAgo) + DateTime.Now.TimeOfDay;
+        S.Upsert(edit); edit = null; daysAgo = 0; Ses.Toast("هزینه ثبت شد");
+    }
+    async Task Delete()
+    {
+        if (edit == null || !await Confirm("این هزینه حذف شود؟")) return;
+        S.Remove<Expense>(edit.Id); edit = null;
+    }
+}

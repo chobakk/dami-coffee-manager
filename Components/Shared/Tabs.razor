@@ -1,0 +1,12 @@
+<div class="tabs">
+    @foreach (var (value, label) in Items)
+    {
+        <button class="tab @(value == Value ? "tab-on" : "")" @onclick="() => Pick(value)">@label</button>
+    }
+</div>
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public (string, string)[] Items { get; set; } = [];
+    async Task Pick(string v) { Value = v; await ValueChanged.InvokeAsync(v); }
+}

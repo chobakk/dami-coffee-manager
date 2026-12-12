@@ -1,0 +1,193 @@
+@inject CafeStore S
+@inject Session Ses
+@* First run on a new computer: no cafe.db beside the program, so the owner sets up this café and a fresh database is created. *@
+<div class="min-h-full bg-gradient-to-br from-espresso-950 via-espresso-900 to-brand-900 px-4 py-8 text-stone-900">
+    <div class="mx-auto max-w-2xl">
+        <div class="mb-6 text-center text-white">
+            <div class="text-5xl">☕</div>
+            <h1 class="mt-2 text-3xl font-black">به دمی خوش آمدید</h1>
+            <p class="mt-1 text-sm text-white/70">این کامپیوتر هنوز اطلاعات کافه‌ای ندارد. چند قدم کوتاه، و کافه شما آماده است.</p>
+        </div>
+
+        <div class="mb-4 flex items-center justify-center gap-2">
+            @for (var i = 0; i < Steps.Length; i++)
+            {
+                var n = i;
+                <div class="flex items-center gap-2">
+                    <div class="grid h-8 w-8 place-items-center rounded-full text-sm font-bold @(n < step ? "bg-emerald-500 text-white" : n == step ? "bg-white text-espresso-900" : "bg-white/15 text-white/60")">@(n < step ? "✓" : Fmt.Fa(n + 1))</div>
+                    <span class="hidden text-xs sm:inline @(n == step ? "text-white" : "text-white/50")">@Steps[n]</span>
+                    @if (n < Steps.Length - 1) { <span class="h-px w-4 bg-white/20 sm:w-6"></span> }
+                </div>
+            }
+        </div>
+
+        <div class="anim-pop rounded-3xl bg-white p-6 shadow-2xl">
+            @switch (step)
+            {
+                case 0:
+                    <h2 class="mb-4 text-lg font-bold">اطلاعات کافه</h2>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="sm:col-span-2"><label class="lbl">نام کافه *</label><input class="inp" @bind="set.CafeName" @bind:event="oninput" placeholder="مثلاً کافه بهار" autofocus /></div>
+                        <div class="sm:col-span-2"><label class="lbl">شعار (روی منو و فاکتور)</label><input class="inp" @bind="set.Slogan" /></div>
+                        <div class="sm:col-span-2"><label class="lbl">آدرس *</label><input class="inp" @bind="set.Address" @bind:event="oninput" /></div>
+                        <div><label class="lbl">تلفن *</label><input class="inp" dir="ltr" @bind="set.Phone" @bind:event="oninput" /></div>
+                        <div><label class="lbl">اینستاگرام</label><input class="inp" dir="ltr" @bind="set.Instagram" placeholder="cafe.name" /></div>
+                        <div class="sm:col-span-2"><label class="lbl">وای‌فای مهمان (نام / رمز)</label><input class="inp" dir="ltr" @bind="set.Wifi" /></div>
+                        <div class="sm:col-span-2"><label class="lbl">متن پایین فاکتور</label><input class="inp" @bind="set.ReceiptFooter" /></div>
+                    </div>
+                    break;
+                case 1:
+                    <h2 class="mb-4 text-lg font-bold">مالیات، سرویس و باشگاه مشتریان</h2>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div><label class="lbl">مالیات بر ارزش افزوده</label><NumberInput Value="set.TaxRate" ValueChanged="v => set.TaxRate = v" Suffix="درصد" /></div>
+                        <div><label class="lbl">حق سرویس</label><NumberInput Value="set.ServiceRate" ValueChanged="v => set.ServiceRate = v" Suffix="درصد" Placeholder="۰" /></div>
+                        <div class="sm:col-span-2"><Toggle @bind-Checked="set.ServiceDineInOnly" Label="حق سرویس فقط برای سفارش‌های سالن" /></div>
+                        <div><label class="lbl">هر چند ریال خرید = ۱ امتیاز</label><NumberInput Value="set.PointsPerAmount" ValueChanged="v => set.PointsPerAmount = Math.Max(1, (long)v)" Suffix="ریال" /></div>
+                        <div><label class="lbl">ارزش هر امتیاز</label><NumberInput Value="set.PointValue" ValueChanged="v => set.PointValue = (long)v" Suffix="ریال" /></div>
+                        <div class="sm:col-span-2"><label class="lbl">هدف فروش روزانه</label><NumberInput Value="set.DailyTarget" ValueChanged="v => set.DailyTarget = (long)v" Suffix="ریال" /></div>
+                    </div>
+                    <p class="mt-3 text-xs text-stone-400">همه مبالغ به ریال است. بعداً از «تنظیمات» قابل تغییر است.</p>
+                    break;
+                case 2:
+                    <h2 class="mb-1 text-lg font-bold">میزها</h2>
+                    <p class="mb-4 text-sm text-stone-500">بخش‌های کافه و تعداد میز هر بخش. اگر فقط بیرون‌بر دارید، همه را حذف کنید.</p>
+                    @foreach (var z in zones.ToList())
+                    {
+                        <div class="mb-2 grid grid-cols-[1fr_110px_110px_auto] items-end gap-2">
+                            <div><label class="lbl">بخش</label><input class="inp" @bind="z.Name" /></div>
+                            <div><label class="lbl">تعداد میز</label><NumberInput Value="z.Count" ValueChanged="v => z.Count = Math.Clamp((int)v, 0, 99)" /></div>
+                            <div><label class="lbl">نفر هر میز</label><NumberInput Value="z.Seats" ValueChanged="v => z.Seats = Math.Clamp((int)v, 1, 30)" /></div>
+                            <button class="btn btn-ghost text-rose-600" @onclick="() => zones.Remove(z)"><Icon Name="trash-2" Size="16" /></button>
+                        </div>
+                    }
+                    <button class="btn btn-secondary btn-sm" @onclick='() => zones.Add(new Zone { Name = "", Count = 2, Seats = 2 })'><Icon Name="plus" Size="14" />بخش دیگر (تراس، VIP…)</button>
+                    <p class="mt-3 text-sm text-stone-500">جمع: @Fmt.Fa(zones.Sum(z => z.Count)) میز</p>
+                    break;
+                case 3:
+                    <h2 class="mb-1 text-lg font-bold">مدیر و کارکنان</h2>
+                    <p class="mb-4 text-sm text-stone-500">هر نفر با رمز ۴ رقمی خودش وارد می‌شود.</p>
+                    <div class="grid gap-3 rounded-2xl bg-brand-50 p-3 sm:grid-cols-3">
+                        <div><label class="lbl">نام مدیر *</label><input class="inp bg-white" @bind="adminName" @bind:event="oninput" /></div>
+                        <div><label class="lbl">رمز ۴ رقمی *</label><input class="inp bg-white tracking-[.5em]" dir="ltr" type="password" maxlength="4" inputmode="numeric" @bind="adminPin" @bind:event="oninput" /></div>
+                        <div><label class="lbl">تکرار رمز *</label><input class="inp bg-white tracking-[.5em]" dir="ltr" type="password" maxlength="4" inputmode="numeric" @bind="adminPin2" @bind:event="oninput" /></div>
+                    </div>
+                    <h3 class="mb-2 mt-4 text-sm font-bold">کارکنان دیگر (اختیاری)</h3>
+                    @foreach (var st in staff.ToList())
+                    {
+                        <div class="mb-2 grid grid-cols-[1fr_130px_100px_auto] gap-2">
+                            <input class="inp" @bind="st.Name" placeholder="نام" />
+                            <select class="inp" @bind="st.Role">@foreach (var r in new[] { Role.Cashier, Role.Barista, Role.Waiter, Role.Admin }) { <option value="@r">@Fmt.RoleName(r)</option> }</select>
+                            <input class="inp tracking-widest" dir="ltr" maxlength="4" inputmode="numeric" @bind="st.Pin" placeholder="رمز" />
+                            <button class="btn btn-ghost text-rose-600" @onclick="() => staff.Remove(st)"><Icon Name="trash-2" Size="16" /></button>
+                        </div>
+                    }
+                    <button class="btn btn-secondary btn-sm" @onclick="AddStaff"><Icon Name="user-plus" Size="14" />افزودن کارمند</button>
+                    break;
+                default:
+                    <h2 class="mb-1 text-lg font-bold">منو</h2>
+                    <p class="mb-4 text-sm text-stone-500">با کدام شروع کنیم؟ هر دو بعداً از بخش «منو» قابل ویرایش است.</p>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <button class="rounded-2xl p-4 text-right ring-2 transition @(starter ? "bg-brand-50 ring-brand-500" : "ring-stone-200")" @onclick="() => starter = true">
+                            <div class="text-2xl">📋</div><div class="mt-1 font-bold">منوی آماده</div>
+                            <div class="mt-1 text-xs text-stone-500">۲۴ آیتم رایج کافه با دستور تهیه و ۲۱ ماده اولیه؛ فقط قیمت‌ها و موجودی را اصلاح کنید.</div>
+                        </button>
+                        <button class="rounded-2xl p-4 text-right ring-2 transition @(!starter ? "bg-brand-50 ring-brand-500" : "ring-stone-200")" @onclick="() => starter = false">
+                            <div class="text-2xl">✏️</div><div class="mt-1 font-bold">منوی خالی</div>
+                            <div class="mt-1 text-xs text-stone-500">خودم آیتم‌ها و مواد اولیه را از صفر وارد می‌کنم.</div>
+                        </button>
+                    </div>
+                    <div class="mt-5 rounded-2xl bg-stone-50 p-4 text-sm">
+                        <div class="mb-2 font-bold">خلاصه</div>
+                        <div class="grid gap-1 text-stone-600">
+                            <div>☕ @set.CafeName · @set.Phone</div>
+                            <div>🧾 مالیات @Fmt.Fa(set.TaxRate)٪ @(set.ServiceRate > 0 ? $"· سرویس {Fmt.Fa(set.ServiceRate)}٪" : "")</div>
+                            <div>🪑 @Fmt.Fa(zones.Sum(z => z.Count)) میز در @Fmt.Fa(zones.Count(z => z.Count > 0)) بخش</div>
+                            <div>👤 @adminName (مدیر) @(staff.Count > 0 ? $"+ {Fmt.Fa(staff.Count)} نفر" : "")</div>
+                        </div>
+                        <div class="mt-3 text-xs text-stone-400">فایل اطلاعات کنار برنامه ساخته می‌شود: <span dir="ltr">@S.DbFile</span></div>
+                    </div>
+                    break;
+            }
+            @if (error != null) { <p class="mt-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-700">@error</p> }
+            <div class="mt-6 flex items-center gap-2">
+                @if (step > 0) { <button class="btn btn-secondary" @onclick="() => { step--; error = null; }">قبلی</button> }
+                @if (step < Steps.Length - 1) { <button class="btn btn-primary mr-auto" @onclick="Next">بعدی</button> }
+                else { <button class="btn btn-success btn-lg mr-auto" @onclick="Create"><Icon Name="sparkles" Size="18" />ساختن کافه و شروع</button> }
+            </div>
+        </div>
+        @if (step == 0)
+        {
+            <p class="mt-4 text-center text-xs text-white/50">فقط می‌خواهید برنامه را امتحان کنید؟ <button class="underline hover:text-white" @onclick="Demo">با داده‌های نمونه باز کن</button> (رمز مدیر ۱۲۳۴)</p>
+        }
+    </div>
+</div>
+@code {
+    static readonly string[] Steps = ["کافه", "مالی", "میزها", "کارکنان", "منو"];
+    class Zone { public string Name { get; set; } = ""; public int Count { get; set; } public int Seats { get; set; } }
+    class StaffRow { public string Name { get; set; } = ""; public Role Role { get; set; } = Role.Cashier; public string Pin { get; set; } = ""; }
+
+    int step;
+    string? error;
+    readonly Settings set = new() { CafeName = "", Slogan = "", Address = "", Phone = "", Instagram = "", Wifi = "" };
+    readonly List<Zone> zones = [new() { Name = "سالن", Count = 8, Seats = 4 }];
+    readonly List<StaffRow> staff = [];
+    string adminName = "", adminPin = "", adminPin2 = "";
+    bool starter = true;
+
+    static string Clean(string s) => Fmt.ToEn(s.Trim());
+    static bool IsPin(string p) => p.Length == 4 && p.All(char.IsDigit);
+
+    void AddStaff() => staff.Add(new StaffRow());
+
+    string? Check(int s)
+    {
+        switch (s)
+        {
+            case 0:
+                if (set.CafeName.Trim() == "") return "نام کافه را وارد کنید";
+                if (set.Address.Trim() == "") return "آدرس را وارد کنید";
+                if (set.Phone.Trim() == "") return "تلفن کافه را وارد کنید";
+                break;
+            case 1:
+                if (set.TaxRate is < 0 or > 50 || set.ServiceRate is < 0 or > 50) return "درصد مالیات یا سرویس درست نیست";
+                break;
+            case 2:
+                if (zones.Any(z => z.Count > 0 && z.Name.Trim() == "")) return "نام هر بخش را وارد کنید";
+                break;
+            case 3:
+                if (adminName.Trim() == "") return "نام مدیر را وارد کنید";
+                if (!IsPin(Clean(adminPin))) return "رمز مدیر باید ۴ رقم باشد";
+                if (Clean(adminPin) != Clean(adminPin2)) return "تکرار رمز با خود رمز یکی نیست";
+                var pins = staff.Where(x => x.Name.Trim() != "").Select(x => Clean(x.Pin)).Append(Clean(adminPin)).ToList();
+                if (staff.Any(x => x.Name.Trim() != "" && !IsPin(Clean(x.Pin)))) return "رمز هر کارمند باید ۴ رقم باشد";
+                if (pins.Distinct().Count() != pins.Count) return "رمز هر نفر باید با بقیه فرق داشته باشد";
+                break;
+        }
+        return null;
+    }
+
+    void Next()
+    {
+        error = Check(step);
+        if (error == null) step++;
+    }
+
+    void Create()
+    {
+        for (var i = 0; i < Steps.Length; i++) if (Check(i) is { } e) { step = i; error = e; return; }
+        set.Instagram = set.Instagram.Trim().TrimStart('@');
+        set.NextNumber = 1;
+        var colors = new[] { "#0e7490", "#15803d", "#be185d", "#7c3aed", "#b45309", "#1d4ed8" };
+        var people = new List<Staff> { new() { Name = adminName.Trim(), Role = Role.Admin, Pin = Clean(adminPin), Color = "#9e4318" } };
+        people.AddRange(staff.Where(x => x.Name.Trim() != "").Select((x, i) => new Staff { Name = x.Name.Trim(), Role = x.Role, Pin = Clean(x.Pin), Color = colors[i % colors.Length] }));
+        var tables = new List<CafeTable>();
+        foreach (var z in zones.Where(z => z.Count > 0))
+            for (var n = 1; n <= z.Count; n++)
+                tables.Add(new CafeTable { Name = zones.Count(q => q.Count > 0) == 1 ? $"میز {Fmt.Fa(n)}" : $"{z.Name.Trim()} {Fmt.Fa(n)}", Zone = z.Name.Trim(), Seats = z.Seats, Sort = tables.Count + 1 });
+        S.Setup(new CafeSetup(set, people, tables, starter));
+        Ses.Login(Clean(adminPin));
+        Ses.Toast($"{set.CafeName} آماده است ☕");
+    }
+
+    void Demo() => S.ResetDemo();
+}

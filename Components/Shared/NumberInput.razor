@@ -1,0 +1,24 @@
+@* Number box that accepts Persian digits and shows thousand separators. *@
+<div class="relative">
+    <input class="inp @(Suffix != null ? "pl-16" : "") @Class" inputmode="decimal" placeholder="@Placeholder" value="@Shown" @oninput="OnInput" autofocus="@AutoFocus" />
+    @if (Suffix != null)
+    {
+        <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs text-stone-400">@Suffix</span>
+    }
+</div>
+@code {
+    [Parameter] public double Value { get; set; }
+    [Parameter] public EventCallback<double> ValueChanged { get; set; }
+    [Parameter] public string? Suffix { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public bool AutoFocus { get; set; }
+    string Shown => Value == 0 ? "" : Value % 1 == 0 ? Fmt.Num(Value) : Fmt.Fa(Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    async Task OnInput(ChangeEventArgs e)
+    {
+        var raw = new string(Fmt.ToEn(e.Value?.ToString() ?? "").Where(c => char.IsDigit(c) || c == '.').ToArray());
+        double.TryParse(raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v);
+        Value = v;
+        await ValueChanged.InvokeAsync(v);
+    }
+}

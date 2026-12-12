@@ -1,0 +1,62 @@
+@page "/kitchen"
+@inherits CafePage
+@implements IAsyncDisposable
+@{
+    var since = DateTime.Now.AddHours(-24);
+    var live = S.Orders.Where(o => o.Status != OrderStatus.Void && o.Kitchen != KitchenStatus.Served && o.CreatedAt > since).ToList();
+}
+<PageHeader Title="نمایشگر بار و آشپزخانه" Sub="سفارش‌ها به ترتیب زمان ثبت؛ رنگ کارت با گذشت زمان تغییر می‌کند. روی هر دستگاهی که باز باشد خودکار به‌روز می‌شود.">
+    <Tabs @bind-Value="station" Items="@([("all", "همه"), ("bar", "☕ بار"), ("kitchen", "🍳 آشپزخانه")])" />
+</PageHeader>
+<div class="grid gap-4 lg:grid-cols-3">
+    @foreach (var (k, tone, next, action) in Cols)
+    {
+        var list = live.Where(o => o.Kitchen == k && Lines(o).Any()).OrderBy(o => o.CreatedAt).ToList();
+        <div class="min-w-0">
+            <div class="mb-3 flex items-center justify-between rounded-2xl bg-gradient-to-l px-4 py-3 font-bold text-white shadow @tone"><span>@Fmt.KitchenName(k)</span><span class="rounded-full bg-white/20 px-2.5 text-sm">@Fmt.Fa(list.Count)</span></div>
+            <div class="space-y-3">
+                @if (list.Count == 0) { <div class="rounded-2xl border-2 border-dashed border-stone-200 py-10 text-center text-sm text-stone-400 dark:border-white/10">خالی</div> }
+                @foreach (var o in list)
+                {
+                    var mins = Fmt.MinutesSince(o.CreatedAt);
+                    <div class="card anim-up overflow-hidden @(mins >= 15 ? "ring-2 ring-rose-400" : mins >= 8 ? "ring-2 ring-amber-300" : "")" data-order="@o.Number">
+                        <div class="flex items-center justify-between border-b border-stone-100 px-4 py-2.5 dark:border-white/5">
+                            <div class="flex items-center gap-2 font-extrabold">#@Fmt.Fa(o.Number)
+                                <span class="flex items-center gap-1 rounded-lg bg-stone-100 px-2 py-0.5 text-xs font-medium dark:bg-white/10"><Icon Name="@(o.Type == OrderType.DineIn ? "utensils" : o.Type == OrderType.Takeaway ? "shopping-bag" : "bike")" Size="12" />@(S.Tables.FirstOrDefault(t => t.Id == o.TableId)?.Name ?? (o.Type == OrderType.Takeaway ? "بیرون‌بر" : "پیک"))</span>
+                            </div>
+                            <span class="flex items-center gap-1 text-xs font-semibold @(mins >= 15 ? "text-rose-600" : mins >= 8 ? "text-amber-600" : "text-stone-400")"><Icon Name="clock" Size="13" />@Fmt.Fa(mins) دقیقه</span>
+                        </div>
+                        <div class="space-y-1.5 px-4 py-3">
+                            @foreach (var l in Lines(o))
+                            {
+                                <div>
+                                    <div class="flex items-center gap-2 font-semibold"><span class="grid h-6 min-w-6 place-items-center rounded-md bg-espresso-800 px-1 text-xs text-white">@Fmt.Fa(l.Qty)</span>@l.Emoji @l.Name</div>
+                                    @if (l.Modifiers.Count > 0) { <div class="mr-8 text-xs text-stone-500">@string.Join("، ", l.Modifiers.Select(m => m.Name))</div> }
+                                    @if (l.Note != "") { <div class="mr-8 text-xs font-medium text-amber-600">⚠ @l.Note</div> }
+                                </div>
+                            }
+                            @if (o.Note != "") { <div class="rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">📝 @o.Note</div> }
+                        </div>
+                        <div class="flex gap-2 px-4 pb-3">
+                            <button class="btn flex-1 @(k == KitchenStatus.Ready ? "btn-success" : "btn-dark")" @onclick="() => S.SetKitchen(o.Id, next)"><Icon Name="@(k == KitchenStatus.Ready ? "check" : "chef-hat")" Size="16" />@action</button>
+                            <button class="btn btn-secondary" title="چاپ" @onclick='() => Ses.PrintDoc("kitchen", o.Id)'><Icon Name="printer" Size="16" /></button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+@code {
+    static readonly (KitchenStatus, string, KitchenStatus, string)[] Cols =
+    [
+        (KitchenStatus.New, "from-sky-500 to-sky-600", KitchenStatus.Preparing, "شروع آماده‌سازی"),
+        (KitchenStatus.Preparing, "from-amber-500 to-brand-600", KitchenStatus.Ready, "آماده شد"),
+        (KitchenStatus.Ready, "from-emerald-500 to-emerald-600", KitchenStatus.Served, "تحویل شد"),
+    ];
+    string station = "all";
+    Timer? timer;
+    IEnumerable<OrderLine> Lines(Order o) => o.Lines.Where(l => station == "all" || l.Station.ToString().ToLower() == station);
+    protected override void OnInitialized() { base.OnInitialized(); timer = new Timer(_ => InvokeAsync(StateHasChanged), null, 20_000, 20_000); }
+    public ValueTask DisposeAsync() { timer?.Dispose(); return ValueTask.CompletedTask; }
+}
