@@ -1,5 +1,5 @@
 ; Dami café manager — one setup file for Windows 7 (64-bit SP1).
-; Installs what Windows 7 is missing (Visual C++, KB3063858, WebView2 109) only if needed, then Dami with shortcuts.
+; Installs what Windows 7 is missing (Visual C++, KB3063858) only if needed, then Dami with its own WebView2 109 and shortcuts.
 ; Build: iscc /DAppVersion=1.2.2 DamiSetup-win7.iss   (expects ..\out\setup\DamiCafe-win7.exe and prereqs\*)
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -40,7 +40,8 @@ Name: "{app}"; Permissions: users-modify
 Source: "..\out\setup\DamiCafe-win7.exe"; DestDir: "{app}"; DestName: "DamiCafe.exe"; Flags: ignoreversion
 Source: "prereqs\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 Source: "prereqs\Windows6.1-KB3063858-x64.msu"; DestDir: "{tmp}"; Flags: deleteafterinstall
-Source: "prereqs\WebView2Runtime-109-x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
+; the browser engine for the window: Microsoft WebView2 109 (last for Windows 7) as a private copy, no Edge install
+Source: "prereqs\WebView2\*"; DestDir: "{app}\WebView2"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\Dami Cafe Manager"; Filename: "{app}\DamiCafe.exe"; WorkingDir: "{app}"
@@ -59,13 +60,6 @@ var v: Cardinal;
 begin
   Result := RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', v) and (v = 1)
             and FileExists(ExpandConstant('{sys}\ucrtbase.dll'));
-end;
-
-function HasWebView2(): Boolean;
-var pv: String;
-begin
-  Result := (RegQueryStringValue(HKLM32, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', pv) and (pv <> '') and (pv <> '0.0.0.0'))
-         or (RegQueryStringValue(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'pv', pv) and (pv <> '') and (pv <> '0.0.0.0'));
 end;
 
 procedure RunStep(const what, exe, params: String);
@@ -88,7 +82,5 @@ begin
       RunStep('Visual C++ runtime', ExpandConstant('{tmp}\vc_redist.x64.exe'), '/install /quiet /norestart');
     if (GetWindowsVersion shr 16) = $0601 then   { Windows 7 only; already installed returns a harmless code }
       RunStep('Windows update KB3063858', ExpandConstant('{sys}\wusa.exe'), '"' + ExpandConstant('{tmp}\Windows6.1-KB3063858-x64.msu') + '" /quiet /norestart');
-    if not HasWebView2() then
-      RunStep('Microsoft Edge WebView2', ExpandConstant('{tmp}\WebView2Runtime-109-x64.exe'), '/silent /install');
   end;
 end;

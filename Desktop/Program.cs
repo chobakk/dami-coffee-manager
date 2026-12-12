@@ -48,6 +48,11 @@ public static class Program
             return 1;
         }
 
+        // a private WebView2 next to the program (the Windows 7 setup ships one) wins over an installed one
+        var ownWebView = Path.Combine(AppContext.BaseDirectory, "WebView2");
+        if (File.Exists(Path.Combine(ownWebView, "msedgewebview2.exe")))
+            Environment.SetEnvironmentVariable("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", ownWebView);
+
         // the window needs Microsoft's WebView2 (built into Windows 10/11; a one-time install on Windows 7)
         try { Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString(); }
         catch

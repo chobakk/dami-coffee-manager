@@ -31,6 +31,16 @@ jobs:
           mkdir -p out/setup installer/prereqs
           gh release download "$TAG" -p DamiCafe.exe -p DamiCafe-win7.exe -D out/setup
           gh release download win7-prereqs -D installer/prereqs
+          # Windows 7: Microsoft's WebView2 109 installer only works as an update there (error 0x80040c01),
+          # so ship its files as a private "fixed version" copy next to DamiCafe.exe instead
+          cd installer/prereqs
+          7z x -oedge WebView2Runtime-109-x64.exe 'MicrosoftEdge_X64_*' > /dev/null
+          7z x -oedge2 edge/MicrosoftEdge_X64_* > /dev/null
+          7z x -oedge3 edge2/MSEDGE.7z > /dev/null
+          mv edge3/Chrome-bin/109.* WebView2
+          rm -rf edge edge2 edge3 WebView2Runtime-109-x64.exe
+          test -f WebView2/msedgewebview2.exe
+          cd ../..
           ls -la out/setup installer/prereqs
       - name: Install Inno Setup 6.2.2 (its setups run on Windows 7)
         shell: pwsh
@@ -50,6 +60,14 @@ jobs:
           Start-Process out\setup\DamiSetup-win7.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\Dami7','/LOG=C:\setup7.log' -Wait
           foreach ($d in 'C:\Dami10', 'C:\Dami7') { if (-not (Test-Path "$d\DamiCafe.exe")) { Get-Content C:\setup*.log; throw "$d\DamiCafe.exe missing" } ; Write-Host "$d OK: $((Get-Item "$d\DamiCafe.exe").VersionInfo.ProductVersion)" }
           Get-ChildItem "$env:PUBLIC\Desktop", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Filter *Dami* | ForEach-Object { Write-Host "shortcut: $($_.FullName)" }
+          # the Windows 7 edition must use its own WebView2 copy
+          $p = Start-Process C:\Dami7\DamiCafe.exe -WorkingDirectory C:\Dami7 -PassThru
+          Start-Sleep -Seconds 30
+          $wv = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -ExpandProperty ExecutablePath -Unique
+          Write-Host "WebView2 processes: $($wv -join ', ')"
+          foreach ($f in "crash.log", "error.log") { if (Test-Path "$env:LOCALAPPDATA\Dami\$f") { Write-Host "---- $f ----"; Get-Content "$env:LOCALAPPDATA\Dami\$f" } }
+          if (-not ($wv -like 'C:\Dami7\WebView2\*')) { throw "Windows 7 edition is not using its own WebView2" }
+          Stop-Process $p -ErrorAction SilentlyContinue
           Select-String -Path C:\setup7.log -Pattern 'exit code|could not start' | ForEach-Object { Write-Host $_.Line }
       - name: Add to the release
         shell: bash

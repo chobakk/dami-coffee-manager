@@ -4,7 +4,7 @@
 #   linux-x64 → out/linux-x64/DamiCafe-linux-x64 (server only, opens in a browser)
 # Usage: ./build.sh [version] [runtime]
 set -euo pipefail
-VERSION="${1:-1.2.2}"
+VERSION="${1:-1.2.3}"
 RID="${2:-win-x64}"
 OUT="out/$RID"
 if [[ "$RID" == win-* ]]; then PROJ=Desktop/DamiCafe.Desktop.csproj; else PROJ=CafeDami.csproj; fi
