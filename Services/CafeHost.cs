@@ -89,7 +89,7 @@ public static class CafeHost
         var embedded = new EmbeddedWeb();
         if (embedded.HasFiles) app.UseStaticFiles(new StaticFileOptions { FileProvider = embedded }); // single-file release
 #if WIN7
-        if (!embedded.HasFiles) app.UseStaticFiles();
+        app.UseStaticFiles();   // wwwroot in development, and Blazor's own _framework scripts
         app.UseRouting();
         app.MapBlazorHub();
         app.MapFallbackToPage("/_Host");
