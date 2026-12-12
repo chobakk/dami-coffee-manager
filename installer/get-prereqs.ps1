@@ -21,7 +21,17 @@ function From-Catalog([string]$query, [string]$titleLike, [string]$out) {
 Write-Host "Visual C++ 2015-2019 x64"
 Invoke-WebRequest 'https://aka.ms/vs/16/release/vc_redist.x64.exe' -OutFile (Join-Path $dir 'vc_redist.x64.exe') -UseBasicParsing
 Write-Host "KB3063858"
-From-Catalog 'KB3063858' '*Windows 7 for x64*' 'Windows6.1-KB3063858-x64.msu'
+$kb = Join-Path $dir 'Windows6.1-KB3063858-x64.msu'
+$found = $false
+foreach ($page in 'https://www.microsoft.com/en-us/download/details.aspx?id=47442', 'https://www.microsoft.com/en-us/download/confirmation.aspx?id=47442') {
+  try {
+    $html = (Invoke-WebRequest $page -UseBasicParsing).Content
+    $m = [regex]::Match($html, 'https://download\.microsoft\.com/[^"''\s]*KB3063858-x64\.msu')
+    if ($m.Success) { Write-Host "KB <- $($m.Value)"; Invoke-WebRequest $m.Value -OutFile $kb -UseBasicParsing; $found = $true; break }
+    Write-Host "  no msu link on $page"
+  } catch { Write-Host "  $page failed: $($_.Exception.Message)" }
+}
+if (-not $found) { From-Catalog 'KB3063858 Windows 7' '*Windows 7*x64*' 'Windows6.1-KB3063858-x64.msu' }
 Write-Host "WebView2 Runtime 109 (the last one for Windows 7)"
 From-Catalog 'WebView2 Runtime 109.0.1518.140' '*109.0.1518.140*x64*' 'WebView2Runtime-109-x64.exe'
 Get-ChildItem $dir | Format-Table Name, Length | Out-String | Write-Host
