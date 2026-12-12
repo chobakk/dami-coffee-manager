@@ -37,7 +37,7 @@ public static class Program
         WebApplication host;
         try
         {
-            host = CafeHost.Build(a, s => s.AddWpfBlazorWebView());
+            host = CafeHost.Build(a, s => { s.AddWpfBlazorWebView(); s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorLogProvider>(); });
             host.StartAsync().GetAwaiter().GetResult();
         }
         catch (Exception e)

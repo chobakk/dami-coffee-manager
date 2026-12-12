@@ -42,6 +42,7 @@ jobs:
           $bmp.Save("$pwd\window.png")
           Get-Process DamiCafe | Select-Object Id, MainWindowTitle | Format-Table | Out-String | Write-Host
           if (Test-Path "$env:LOCALAPPDATA\Dami\crash.log") { Get-Content "$env:LOCALAPPDATA\Dami\crash.log"; throw "crash.log written" }
+          if (Test-Path "$env:LOCALAPPDATA\Dami\error.log") { Write-Host "---- error.log ----"; Get-Content "$env:LOCALAPPDATA\Dami\error.log" }
           Stop-Process $p
       - uses: actions/upload-artifact@v4
         if: always()
