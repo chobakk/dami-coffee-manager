@@ -3,7 +3,9 @@ using System.Windows;
 using CafeDami.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace CafeDami.Desktop;
 
@@ -37,7 +39,7 @@ public static class Program
         WebApplication host;
         try
         {
-            host = CafeHost.Build(a, s => { s.AddWpfBlazorWebView(); s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorLogProvider>(); });
+            host = CafeHost.Build(a, s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorLogProvider>());
             host.StartAsync().GetAwaiter().GetResult();
         }
         catch (Exception e)
@@ -50,10 +52,28 @@ public static class Program
         app.DispatcherUnhandledException += (_, e) => { Crash(e.Exception); e.Handled = true; };
         // an update stops the web host: close the window too, the new version opens by itself
         host.Lifetime.ApplicationStopping.Register(() => app.Dispatcher.BeginInvoke(() => app.Shutdown()));
-        app.Run(new MainWindow(host.Services));
+        app.Run(new MainWindow(WindowServices(host.Services)));
 
         try { host.StopAsync().Wait(TimeSpan.FromSeconds(5)); } catch { }
         return 0;
+    }
+
+    /// <summary>
+    /// The window gets its own services: the web server's Blazor services (navigation, JS) are made for browsers
+    /// and do not work inside the app window. The café data itself is shared, so window and tablets stay in sync.
+    /// </summary>
+    static IServiceProvider WindowServices(IServiceProvider web)
+    {
+        var s = new ServiceCollection();
+        s.AddWpfBlazorWebView();
+        s.AddLogging(b => b.AddProvider(new ErrorLogProvider()));
+        s.AddSingleton(web.GetRequiredService<IConfiguration>());
+        s.AddSingleton(web.GetRequiredService<CafeStore>());
+        s.AddSingleton(web.GetRequiredService<Updater>());
+        s.AddSingleton(web.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>());
+        s.AddScoped<Session>();
+        s.AddScoped<Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage>();
+        return s.BuildServiceProvider();
     }
 
     static void Crash(Exception e)
