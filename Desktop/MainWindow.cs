@@ -38,7 +38,9 @@ public sealed class MainWindow : Window
         // feel like a normal Windows app: no browser right-click menu, devtools, zoom, status bar or Ctrl+F/print/refresh keys
         view.BlazorWebViewInitialized += (_, e) =>
         {
-            var st = e.WebView.CoreWebView2.Settings;
+            var core = e.WebView.CoreWebView2;
+            WebDiagnostics.Attach(core);
+            var st = core.Settings;
 #if !DEBUG
             st.AreDefaultContextMenusEnabled = false;
             st.AreDevToolsEnabled = false;
