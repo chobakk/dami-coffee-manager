@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- The Windows app: a native window (WPF + WebView2) that shows the café screens. No browser, no console. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DamiCafe</AssemblyName>
+    <RootNamespace>CafeDami.Desktop</RootNamespace>
+    <StartupObject>CafeDami.Desktop.Program</StartupObject>
+    <ApplicationIcon>..\dami.ico</ApplicationIcon>
+    <Product>Dami Café Manager</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.*" />
+    <ProjectReference Include="..\CafeDami.csproj" />
+    <Resource Include="..\dami.ico" Link="dami.ico" />
+  </ItemGroup>
+
+</Project>

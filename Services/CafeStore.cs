@@ -94,7 +94,9 @@ public class CafeStore
                     IFormattable num => num.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
                     _ => p.IsNullable ? "NULL" : "''",
                 };
+#pragma warning disable EF1002 // names come from our own model, not from users
                 db.Database.ExecuteSqlRaw($"ALTER TABLE \"{table}\" ADD COLUMN \"{col}\" {type} {(p.IsNullable ? "" : "NOT NULL ")}DEFAULT {def}");
+#pragma warning restore EF1002
             }
         }
     }

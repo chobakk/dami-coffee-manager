@@ -1,0 +1,45 @@
+# Builds DamiCafe.exe on a real Windows machine, starts it in an empty folder (first-run setup)
+# and saves a screenshot of the app window, so every change is checked on Windows.
+name: Windows check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build
+        shell: bash
+        run: ./build.sh 0.0.0 win-x64
+      - name: Start the app in an empty folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force C:\dami | Out-Null
+          Copy-Item out\win-x64\DamiCafe.exe C:\dami\
+          $p = Start-Process C:\dami\DamiCafe.exe -WorkingDirectory C:\dami -PassThru
+          Start-Sleep -Seconds 40
+          if ($p.HasExited) { Get-Content "$env:LOCALAPPDATA\Dami\crash.log" -ErrorAction SilentlyContinue; throw "DamiCafe.exe exited with code $($p.ExitCode)" }
+          $r = Invoke-WebRequest http://localhost:5000/m -UseBasicParsing
+          Write-Host "Web server for tablets: HTTP $($r.StatusCode)"
+          $css = Invoke-WebRequest http://localhost:5000/app.css -UseBasicParsing
+          Write-Host "Embedded css: $($css.RawContentLength) bytes"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$pwd\window.png")
+          Get-Process DamiCafe | Select-Object Id, MainWindowTitle | Format-Table | Out-String | Write-Host
+          if (Test-Path "$env:LOCALAPPDATA\Dami\crash.log") { Get-Content "$env:LOCALAPPDATA\Dami\crash.log"; throw "crash.log written" }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshot
+          path: window.png

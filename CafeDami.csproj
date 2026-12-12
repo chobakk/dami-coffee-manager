@@ -5,11 +5,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
-    <AssemblyName>DamiCafe</AssemblyName>
+    <AssemblyName>CafeDami</AssemblyName>
     <RootNamespace>CafeDami</RootNamespace>
-    <DefaultItemExcludes>$(DefaultItemExcludes);out/**</DefaultItemExcludes>
-    <!-- Release version. The release workflow sets it from the git tag (v1.2.3 → 1.2.3). -->
-    <Version>1.0.1</Version>
+    <DefaultItemExcludes>$(DefaultItemExcludes);out/**;Desktop/**</DefaultItemExcludes>
     <Product>Dami Café Manager</Product>
     <ApplicationIcon>dami.ico</ApplicationIcon>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

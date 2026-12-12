@@ -13,7 +13,8 @@
   --color-espresso-700: #3d261b; --color-espresso-800: #2b1a12; --color-espresso-900: #1c110c; --color-espresso-950: #120a07;
 }
 
-html, body { height: 100%; }
+html, body, #app { height: 100%; }
+#blazor-error-ui { position: fixed; bottom: 0; inset-inline: 0; z-index: 100; padding: .75rem 1rem; background: #fef3c7; color: #92400e; }
 body { @apply bg-stone-100 text-stone-800 antialiased dark:bg-espresso-950 dark:text-stone-100; }
 * { -webkit-tap-highlight-color: transparent; }
 .scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(168 162 158 / .5) transparent; }

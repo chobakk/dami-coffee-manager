@@ -31,8 +31,9 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
     public bool UpdateAvailable => Latest != null && Latest.Version > Current;
     public event Action? Changed;
 
-    /// <summary>Only a published DamiCafe executable can replace itself (not "dotnet run").</summary>
-    public static bool CanSelfUpdate => Environment.ProcessPath is { } p && Path.GetFileNameWithoutExtension(p).Equals("DamiCafe", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Only a published program can replace itself (not "dotnet run"). On Windows that is the DamiCafe.exe desktop app.</summary>
+    public static bool CanSelfUpdate => Environment.ProcessPath is { } p && !Path.GetFileNameWithoutExtension(p).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
+        && (OperatingSystem.IsWindows() ? CafeHost.IsDesktop : true);
 
     static Version ParseVersion(string s)
     {

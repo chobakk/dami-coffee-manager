@@ -34,7 +34,7 @@ jobs:
           ./build.sh "$VERSION" linux-x64
           mkdir -p dist
           cp out/win-x64/DamiCafe.exe dist/DamiCafe.exe
-          cp out/linux-x64/DamiCafe dist/DamiCafe-linux-x64
+          cp out/linux-x64/DamiCafe-linux-x64 dist/DamiCafe-linux-x64
           ls -la dist
       - name: Publish release
         env:

@@ -1,0 +1,69 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using CafeDami.Components;
+using CafeDami.Services;
+using Microsoft.AspNetCore.Components.WebView;
+using Microsoft.AspNetCore.Components.WebView.Wpf;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+
+namespace CafeDami.Desktop;
+
+/// <summary>The app window. It hosts the café screens directly (WebView2), without a browser or a web address.</summary>
+public sealed class MainWindow : Window
+{
+    readonly CafeStore _store;
+
+    public MainWindow(IServiceProvider services)
+    {
+        _store = services.GetRequiredService<CafeStore>();
+        Width = 1366; Height = 860; MinWidth = 1024; MinHeight = 640;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        WindowState = WindowState.Maximized;
+        Background = new SolidColorBrush(Color.FromRgb(0x1c, 0x12, 0x0d));
+        try { Icon = BitmapFrame.Create(new Uri("pack://application:,,,/dami.ico")); } catch { }
+        UpdateTitle();
+        _store.Changed += OnChanged;
+
+        var view = new CafeWebView { HostPage = "wwwroot/desktop.html", Services = services };
+        view.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = typeof(Routes) });
+        // keep WebView2's cache in the user's AppData, so only DamiCafe.exe and cafe.db sit in the café folder
+        view.BlazorWebViewInitializing += (_, e) =>
+        {
+            Directory.CreateDirectory(Program.DataDir);
+            e.UserDataFolder = Path.Combine(Program.DataDir, "WebView2");
+        };
+        // links to other sites (Neshan, Google Maps, GitHub…) open in the normal browser
+        view.UrlLoading += (_, e) =>
+        {
+            if (e.Url.Host != "0.0.0.0") e.UrlLoadingStrategy = UrlLoadingStrategy.OpenExternally;
+        };
+        Content = view;
+    }
+
+    void OnChanged() => Dispatcher.BeginInvoke(UpdateTitle);
+
+    void UpdateTitle()
+    {
+        var name = _store.NeedsSetup ? "راه‌اندازی" : _store.Settings.CafeName;
+        Title = $"{name} · دمی  v{Updater.Current.ToString(3)}";
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _store.Changed -= OnChanged;
+        base.OnClosed(e);
+    }
+}
+
+/// <summary>Serves the web files from inside DamiCafe.exe (single-file release).</summary>
+sealed class CafeWebView : BlazorWebView
+{
+    public override IFileProvider CreateFileProvider(string contentRootDir)
+    {
+        var embedded = new EmbeddedWeb();
+        return embedded.HasFiles ? embedded : base.CreateFileProvider(contentRootDir);
+    }
+}

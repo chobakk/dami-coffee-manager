@@ -7,7 +7,7 @@
 }
 <PageHeader Title="منوی دیجیتال (QR)" Sub="مشتری با اسکن QR منوی زنده را روی گوشی می‌بیند؛ قیمت و موجودی همیشه به‌روز است">
     <button class="btn btn-secondary" @onclick="Copy"><Icon Name="copy" Size="16" />کپی لینک</button>
-    <a class="btn btn-secondary" href="m" target="_blank"><Icon Name="external-link" Size="16" />باز کردن منو</a>
+    <a class="btn btn-secondary" href="@MenuUrl" target="_blank"><Icon Name="external-link" Size="16" />باز کردن منو</a>
     <button class="btn btn-primary" @onclick="PrintStand"><Icon Name="printer" Size="16" />چاپ استند میز</button>
 </PageHeader>
 <div class="grid gap-5 lg:grid-cols-[380px_1fr]">
@@ -34,20 +34,24 @@
     <div class="card p-4">
         <h3 class="mb-3 font-bold">پیش‌نمایش روی گوشی</h3>
         <div class="mx-auto h-[640px] w-[340px] overflow-hidden rounded-[2.5rem] border-[10px] border-espresso-900 shadow-2xl">
-            <iframe src="m" class="h-full w-full" title="menu preview"></iframe>
+            <iframe src="@MenuUrl" class="h-full w-full" title="menu preview"></iframe>
         </div>
     </div>
 </div>
 @code {
     string baseUrl = "";
+    string MenuUrl = "m";
     int port;
     List<string> lan = [];
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        baseUrl = Nav.BaseUri;
-        port = new Uri(Nav.BaseUri).Port;
+        // in the Windows app the screens are not served from a web address, so use the café network address
+        var desktop = CafeHost.IsDesktop || new Uri(Nav.BaseUri).Host == "0.0.0.0";
+        baseUrl = desktop ? CafeHost.NetworkUrl : Nav.BaseUri;
+        port = desktop ? CafeHost.Port : new Uri(Nav.BaseUri).Port;
+        MenuUrl = desktop ? $"http://localhost:{CafeHost.Port}/m" : "m";
         lan = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
             .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
             .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
