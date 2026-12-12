@@ -48,6 +48,17 @@ public static class Program
             return 1;
         }
 
+        // the window needs Microsoft's WebView2 (built into Windows 10/11; a one-time install on Windows 7)
+        try { Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString(); }
+        catch
+        {
+            MessageBox.Show("برای باز شدن دمی، برنامه رایگان «Microsoft Edge WebView2» لازم است.\n\nبعد از زدن OK صفحه دانلود باز می‌شود: «Evergreen Bootstrapper» یا «Evergreen Standalone x64» را نصب کنید و دمی را دوباره باز کنید.",
+                "دمی", MessageBoxButton.OK, MessageBoxImage.Information, MessageBoxResult.OK, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign);
+            CafeHost.OpenUrl("https://developer.microsoft.com/microsoft-edge/webview2/consumer/");
+            try { host.StopAsync().Wait(TimeSpan.FromSeconds(3)); } catch { }
+            return 0;
+        }
+
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         app.DispatcherUnhandledException += (_, e) => { Crash(e.Exception); e.Handled = true; };
         // an update stops the web host: close the window too, the new version opens by itself

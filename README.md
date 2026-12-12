@@ -22,6 +22,14 @@
 
 انتقال به کامپیوتر دیگر: `DamiCafe.exe` و `cafe.db` را با هم کپی کنید.
 
+## ویندوز ۷
+برای ویندوز ۷ (۶۴ بیتی، سرویس‌پک ۱) فایل جدا دارد: **`DamiCafe-win7.exe`** (همان برنامه روی .NET 6). یک بار این‌ها را نصب کنید و کامپیوتر را ری‌استارت کنید:
+1. Visual C++ 2015-2019 (x64): https://aka.ms/vs/16/release/vc_redist.x64.exe
+2. به‌روزرسانی KB3063858 (x64): https://www.microsoft.com/download/details.aspx?id=47442
+3. Microsoft Edge WebView2 Runtime (روی ویندوز ۷ نسخه ۱۰۹ نصب می‌شود): https://developer.microsoft.com/microsoft-edge/webview2/consumer/ ← Evergreen Bootstrapper
+
+نسخه ویندوز ۷ هم خودش را از همین Releases به‌روز می‌کند (فایل `DamiCafe-win7.exe`).
+
 ## به‌روزرسانی خودکار (مثل بقیه برنامه‌ها)
 - برنامه هنگام شروع و هر ۶ ساعت آخرین نسخه را از GitHub Releases همین مخزن (عمومی) بررسی می‌کند.
 - اگر نسخه جدید باشد، پنجره «نسخه جدید دمی آماده است» با فهرست تغییرات باز می‌شود: **به‌روزرسانی الان** یا **بعداً**.
