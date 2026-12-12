@@ -1,0 +1,42 @@
+@page "/cafe-info"
+@inherits CafePage
+<PageHeader Title="اطلاعات کافه" Sub="مشخصات، تماس، آدرس و موقعیت روی نقشه. روی منوی مشتری، فاکتور و QR استفاده می‌شود.">
+    <button class="btn btn-primary" @onclick="Save"><Icon Name="check" Size="16" />ذخیره</button>
+</PageHeader>
+<div class="grid gap-5 xl:grid-cols-[1fr_320px]">
+    <div class="card p-5"><CafeInfoForm Model="f" /></div>
+    <div class="card h-fit overflow-hidden">
+        <div class="bg-gradient-to-b from-espresso-800 to-espresso-950 p-5 text-center text-white">
+            <div class="text-3xl">☕</div>
+            <div class="mt-1 text-xl font-black">@(f.CafeName == "" ? "نام کافه" : f.CafeName)</div>
+            @if (f.Slogan != "") { <div class="text-xs text-white/70">@f.Slogan</div> }
+        </div>
+        <div class="space-y-2 p-4 text-sm">
+            <div class="flex gap-2"><Icon Name="map-pin" Size="16" Class="mt-0.5 shrink-0 text-stone-400" /><span>@(f.City != "" ? f.City + "، " : "")@f.Address @(f.PostalCode != "" ? $"· کد پستی {Fmt.Fa(f.PostalCode)}" : "")</span></div>
+            <div class="flex gap-2"><Icon Name="phone" Size="16" Class="shrink-0 text-stone-400" /><span dir="ltr">@Fmt.Fa(f.Phone)@(f.Mobile != "" ? " · " + Fmt.Fa(f.Mobile) : "")</span></div>
+            <div class="flex gap-2"><Icon Name="clock" Size="16" Class="shrink-0 text-stone-400" /><span>@Fmt.Fa(f.OpenTime) تا @Fmt.Fa(f.CloseTime)@(f.ClosedDays != "" ? " · " + f.ClosedDays : "")</span></div>
+            @if (f.Instagram != "") { <div class="flex gap-2"><Icon Name="at-sign" Size="16" Class="shrink-0 text-stone-400" /><span dir="ltr">@f.Instagram</span></div> }
+            @if (f.Lat is double la && f.Lng is double ln)
+            {
+                <a class="btn btn-secondary btn-sm mt-2 w-full" href="@MapLinks.Neshan(la, ln)" target="_blank"><Icon Name="external-link" Size="14" />مسیریابی با نشان</a>
+            }
+            else { <p class="mt-2 rounded-xl bg-amber-50 p-2 text-xs text-amber-700 dark:bg-amber-500/10">موقعیت روی نقشه ثبت نشده؛ مشتری‌ها در منوی QR دکمه مسیریابی نمی‌بینند.</p> }
+        </div>
+    </div>
+</div>
+@code {
+    Settings f = new();
+    protected override void OnInitialized() { base.OnInitialized(); f = CafeStore.Clone(S.Settings); }
+    void Save()
+    {
+        if (f.CafeName.Trim() == "" || f.Address.Trim() == "" || f.Phone.Trim() == "") { Ses.Toast("نام، آدرس و تلفن لازم است", "bad"); return; }
+        S.UpdateSettings(s =>
+        {
+            s.CafeName = f.CafeName.Trim(); s.Slogan = f.Slogan; s.OwnerName = f.OwnerName; s.OpenTime = f.OpenTime; s.CloseTime = f.CloseTime; s.ClosedDays = f.ClosedDays;
+            s.Wifi = f.Wifi; s.About = f.About; s.Phone = f.Phone; s.Mobile = f.Mobile; s.Email = f.Email; s.Instagram = f.Instagram.Trim().TrimStart('@');
+            s.Telegram = f.Telegram.Trim().TrimStart('@'); s.Website = f.Website; s.City = f.City; s.PostalCode = f.PostalCode; s.Address = f.Address;
+            s.Lat = f.Lat; s.Lng = f.Lng; s.EconomicCode = f.EconomicCode; s.NationalId = f.NationalId; s.ReceiptFooter = f.ReceiptFooter;
+        });
+        Ses.Toast("اطلاعات کافه ذخیره شد");
+    }
+}

@@ -41,7 +41,7 @@
                 var t = Calc.OrderTotals(o, Set);
                 var cust = S.Customers.FirstOrDefault(c => c.Id == o.CustomerId);
                 <div style="text-align:center;font-weight:800;font-size:16px">@Set.CafeName</div>
-                <div style="text-align:center;font-size:11px">@Set.Address<br />@Set.Phone</div><hr style="border-top:1px dashed #000" />
+                <div style="text-align:center;font-size:11px">@Set.Address<br />@Set.Phone@if (Set.EconomicCode != "") { <br /><span>کد اقتصادی: @Set.EconomicCode</span> }</div><hr style="border-top:1px dashed #000" />
                 @Row($"فاکتور #{Fmt.Fa(o.Number)}", Fmt.JDateTime(o.PaidAt ?? o.CreatedAt))
                 @Row(Fmt.TypeName(o.Type), table?.Name ?? "")
                 @if (cust != null) { @Row("مشتری", cust.Name) }

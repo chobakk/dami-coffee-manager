@@ -2,7 +2,7 @@
 @inject Session Ses
 @* First run on a new computer: no cafe.db beside the program, so the owner sets up this café and a fresh database is created. *@
 <div class="min-h-full bg-gradient-to-br from-espresso-950 via-espresso-900 to-brand-900 px-4 py-8 text-stone-900">
-    <div class="mx-auto max-w-2xl">
+    <div class="mx-auto max-w-3xl">
         <div class="mb-6 text-center text-white">
             <div class="text-5xl">☕</div>
             <h1 class="mt-2 text-3xl font-black">به دمی خوش آمدید</h1>
@@ -25,16 +25,9 @@
             @switch (step)
             {
                 case 0:
-                    <h2 class="mb-4 text-lg font-bold">اطلاعات کافه</h2>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <div class="sm:col-span-2"><label class="lbl">نام کافه *</label><input class="inp" @bind="set.CafeName" @bind:event="oninput" placeholder="مثلاً کافه بهار" autofocus /></div>
-                        <div class="sm:col-span-2"><label class="lbl">شعار (روی منو و فاکتور)</label><input class="inp" @bind="set.Slogan" /></div>
-                        <div class="sm:col-span-2"><label class="lbl">آدرس *</label><input class="inp" @bind="set.Address" @bind:event="oninput" /></div>
-                        <div><label class="lbl">تلفن *</label><input class="inp" dir="ltr" @bind="set.Phone" @bind:event="oninput" /></div>
-                        <div><label class="lbl">اینستاگرام</label><input class="inp" dir="ltr" @bind="set.Instagram" placeholder="cafe.name" /></div>
-                        <div class="sm:col-span-2"><label class="lbl">وای‌فای مهمان (نام / رمز)</label><input class="inp" dir="ltr" @bind="set.Wifi" /></div>
-                        <div class="sm:col-span-2"><label class="lbl">متن پایین فاکتور</label><input class="inp" @bind="set.ReceiptFooter" /></div>
-                    </div>
+                    <h2 class="mb-1 text-lg font-bold">اطلاعات کافه</h2>
+                    <p class="mb-4 text-sm text-stone-500">بعداً از منوی «اطلاعات کافه» هم قابل تغییر است.</p>
+                    <CafeInfoForm Model="set" Compact="true" />
                     break;
                 case 1:
                     <h2 class="mb-4 text-lg font-bold">مالیات، سرویس و باشگاه مشتریان</h2>
@@ -49,19 +42,40 @@
                     <p class="mt-3 text-xs text-stone-400">همه مبالغ به ریال است. بعداً از «تنظیمات» قابل تغییر است.</p>
                     break;
                 case 2:
-                    <h2 class="mb-1 text-lg font-bold">میزها</h2>
-                    <p class="mb-4 text-sm text-stone-500">بخش‌های کافه و تعداد میز هر بخش. اگر فقط بیرون‌بر دارید، همه را حذف کنید.</p>
-                    @foreach (var z in zones.ToList())
+                    <h2 class="mb-1 text-lg font-bold">سالن‌ها و میزها</h2>
+                    <p class="mb-4 text-sm text-stone-500">کافه چند سالن یا اتاق دارد و در هر کدام چند میز است؟ نقشه میزها از روی همین ساخته می‌شود.</p>
+                    <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-brand-50 p-4">
+                        <span class="font-bold">تعداد سالن / اتاق:</span>
+                        <div class="flex items-center gap-2">
+                            <button class="btn btn-secondary h-10 w-10 p-0" @onclick="() => SetHalls(zones.Count - 1)"><Icon Name="minus" Size="16" /></button>
+                            <span class="w-10 text-center text-2xl font-black">@Fmt.Fa(zones.Count)</span>
+                            <button class="btn btn-secondary h-10 w-10 p-0" @onclick="() => SetHalls(zones.Count + 1)"><Icon Name="plus" Size="16" /></button>
+                        </div>
+                        <span class="text-xs text-stone-500">(سالن اصلی، طبقه بالا، تراس، VIP، حیاط…)</span>
+                    </div>
+                    @if (zones.Count == 0) { <p class="rounded-xl bg-stone-50 p-3 text-sm text-stone-500">بدون سالن: فقط بیرون‌بر و پیک. هر وقت خواستید از بخش «میزها» اضافه کنید.</p> }
+                    @for (var zi = 0; zi < zones.Count; zi++)
                     {
-                        <div class="mb-2 grid grid-cols-[1fr_110px_110px_auto] items-end gap-2">
-                            <div><label class="lbl">بخش</label><input class="inp" @bind="z.Name" /></div>
+                        var z = zones[zi];
+                        <div class="mb-2 grid grid-cols-[1fr_120px_120px] items-end gap-2 rounded-2xl p-3 ring-1 ring-stone-200">
+                            <div><label class="lbl">نام سالن @Fmt.Fa(zi + 1)</label><input class="inp" @bind="z.Name" /></div>
                             <div><label class="lbl">تعداد میز</label><NumberInput Value="z.Count" ValueChanged="v => z.Count = Math.Clamp((int)v, 0, 99)" /></div>
                             <div><label class="lbl">نفر هر میز</label><NumberInput Value="z.Seats" ValueChanged="v => z.Seats = Math.Clamp((int)v, 1, 30)" /></div>
-                            <button class="btn btn-ghost text-rose-600" @onclick="() => zones.Remove(z)"><Icon Name="trash-2" Size="16" /></button>
                         </div>
                     }
-                    <button class="btn btn-secondary btn-sm" @onclick='() => zones.Add(new Zone { Name = "", Count = 2, Seats = 2 })'><Icon Name="plus" Size="14" />بخش دیگر (تراس، VIP…)</button>
-                    <p class="mt-3 text-sm text-stone-500">جمع: @Fmt.Fa(zones.Sum(z => z.Count)) میز</p>
+                    @if (zones.Count > 0)
+                    {
+                        var first = 1;
+                        <div class="mt-3 rounded-2xl bg-stone-50 p-3 text-sm text-stone-600">
+                            <div class="mb-1 font-bold">نقشه میزها:</div>
+                            @foreach (var z in zones.Where(z => z.Count > 0))
+                            {
+                                <div>@(z.Name == "" ? "؟" : z.Name): میز @Fmt.Fa(first) تا @Fmt.Fa(first + z.Count - 1) (@Fmt.Fa(z.Count * z.Seats) نفر)</div>
+                                first += z.Count;
+                            }
+                            <div class="mt-1 font-bold">جمع: @Fmt.Fa(zones.Sum(z => z.Count)) میز، @Fmt.Fa(zones.Sum(z => z.Count * z.Seats)) نفر</div>
+                        </div>
+                    }
                     break;
                 case 3:
                     <h2 class="mb-1 text-lg font-bold">مدیر و کارکنان</h2>
@@ -101,7 +115,7 @@
                         <div class="grid gap-1 text-stone-600">
                             <div>☕ @set.CafeName · @set.Phone</div>
                             <div>🧾 مالیات @Fmt.Fa(set.TaxRate)٪ @(set.ServiceRate > 0 ? $"· سرویس {Fmt.Fa(set.ServiceRate)}٪" : "")</div>
-                            <div>🪑 @Fmt.Fa(zones.Sum(z => z.Count)) میز در @Fmt.Fa(zones.Count(z => z.Count > 0)) بخش</div>
+                            <div>🪑 @Fmt.Fa(zones.Count) سالن، @Fmt.Fa(zones.Sum(z => z.Count)) میز</div>
                             <div>👤 @adminName (مدیر) @(staff.Count > 0 ? $"+ {Fmt.Fa(staff.Count)} نفر" : "")</div>
                         </div>
                         <div class="mt-3 text-xs text-stone-400">فایل اطلاعات کنار برنامه ساخته می‌شود: <span dir="ltr">@S.DbFile</span></div>
@@ -122,20 +136,28 @@
     </div>
 </div>
 @code {
-    static readonly string[] Steps = ["کافه", "مالی", "میزها", "کارکنان", "منو"];
+    static readonly string[] Steps = ["کافه", "مالی", "سالن و میز", "کارکنان", "منو"];
     class Zone { public string Name { get; set; } = ""; public int Count { get; set; } public int Seats { get; set; } }
     class StaffRow { public string Name { get; set; } = ""; public Role Role { get; set; } = Role.Cashier; public string Pin { get; set; } = ""; }
 
     int step;
     string? error;
     readonly Settings set = new() { CafeName = "", Slogan = "", Address = "", Phone = "", Instagram = "", Wifi = "" };
-    readonly List<Zone> zones = [new() { Name = "سالن", Count = 8, Seats = 4 }];
+    readonly List<Zone> zones = [new() { Name = "سالن اصلی", Count = 8, Seats = 4 }];
     readonly List<StaffRow> staff = [];
     string adminName = "", adminPin = "", adminPin2 = "";
     bool starter = true;
 
     static string Clean(string s) => Fmt.ToEn(s.Trim());
     static bool IsPin(string p) => p.Length == 4 && p.All(char.IsDigit);
+
+    static readonly string[] HallNames = ["سالن اصلی", "طبقه بالا", "تراس", "VIP", "حیاط", "سالن ۶", "سالن ۷", "سالن ۸"];
+    void SetHalls(int n)
+    {
+        n = Math.Clamp(n, 0, 20);
+        while (zones.Count > n) zones.RemoveAt(zones.Count - 1);
+        while (zones.Count < n) zones.Add(new Zone { Name = zones.Count < HallNames.Length ? HallNames[zones.Count] : $"سالن {Fmt.Fa(zones.Count + 1)}", Count = 4, Seats = 4 });
+    }
 
     void AddStaff() => staff.Add(new StaffRow());
 
@@ -152,7 +174,8 @@
                 if (set.TaxRate is < 0 or > 50 || set.ServiceRate is < 0 or > 50) return "درصد مالیات یا سرویس درست نیست";
                 break;
             case 2:
-                if (zones.Any(z => z.Count > 0 && z.Name.Trim() == "")) return "نام هر بخش را وارد کنید";
+                if (zones.Any(z => z.Name.Trim() == "")) return "نام هر سالن را وارد کنید";
+                if (zones.Select(z => z.Name.Trim()).Distinct().Count() != zones.Count) return "نام سالن‌ها نباید تکراری باشد";
                 break;
             case 3:
                 if (adminName.Trim() == "") return "نام مدیر را وارد کنید";
@@ -183,7 +206,7 @@
         var tables = new List<CafeTable>();
         foreach (var z in zones.Where(z => z.Count > 0))
             for (var n = 1; n <= z.Count; n++)
-                tables.Add(new CafeTable { Name = zones.Count(q => q.Count > 0) == 1 ? $"میز {Fmt.Fa(n)}" : $"{z.Name.Trim()} {Fmt.Fa(n)}", Zone = z.Name.Trim(), Seats = z.Seats, Sort = tables.Count + 1 });
+                tables.Add(new CafeTable { Name = $"میز {Fmt.Fa(tables.Count + 1)}", Zone = z.Name.Trim(), Seats = z.Seats, Sort = tables.Count + 1 });
         S.Setup(new CafeSetup(set, people, tables, starter));
         Ses.Login(Clean(adminPin));
         Ses.Toast($"{set.CafeName} آماده است ☕");

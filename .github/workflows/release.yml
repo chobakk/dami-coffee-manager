@@ -10,6 +10,9 @@ on:
       tag:
         description: "Tag to build (e.g. v1.0.1)"
         required: true
+      notes:
+        description: "What's new (shown in the app's update box)"
+        required: false
 
 permissions:
   contents: write
@@ -37,7 +40,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NOTES="$(git tag -l --format='%(contents)' "$TAG")"
+          NOTES="${{ github.event.inputs.notes }}"
+          [ -z "$NOTES" ] && NOTES="$(git tag -l --format='%(contents)' "$TAG")"
           [ -z "$NOTES" ] && NOTES="Dami café manager $TAG"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber

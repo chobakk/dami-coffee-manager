@@ -22,6 +22,7 @@ public static class NavInfo
         new("cash", "شیفت صندوق", "vault", [Role.Admin, Role.Cashier], "مالی"),
         new("expenses", "هزینه‌ها", "wallet", [Role.Admin], "مالی"),
         new("reports", "گزارش‌ها", "chart-column", [Role.Admin], "مالی"),
+        new("cafe-info", "اطلاعات کافه", "map-pin", [Role.Admin], "تنظیمات"),
         new("digital-menu", "منوی دیجیتال QR", "qr-code", [Role.Admin], "تنظیمات"),
         new("settings", "تنظیمات", "settings", [Role.Admin], "تنظیمات"),
     ];

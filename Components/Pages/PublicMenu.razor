@@ -41,8 +41,21 @@
                 </div>
             </section>
         }
-        <footer class="mt-10 text-center text-xs text-stone-400">
-            <div class="flex items-center justify-center gap-1"><Icon Name="map-pin" Size="12" />@Set.Address</div>
+        <section class="mt-10 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-stone-100">
+            @if (Set.About != "") { <p class="mb-3 text-stone-600">@Set.About</p> }
+            <div class="flex items-center gap-2 text-stone-600"><Icon Name="clock" Size="14" />ساعت کاری: @Fmt.Fa(Set.OpenTime) تا @Fmt.Fa(Set.CloseTime)@(Set.ClosedDays != "" ? " · " + Set.ClosedDays : "")</div>
+            @if (Set.Lat is double la && Set.Lng is double ln)
+            {
+                <div class="mt-3 grid grid-cols-3 gap-2">
+                    <a class="rounded-xl bg-espresso-800 py-2 text-center text-xs font-bold text-white" href="@MapLinks.Neshan(la, ln)" target="_blank">مسیریابی نشان</a>
+                    <a class="rounded-xl bg-stone-100 py-2 text-center text-xs font-bold" href="@MapLinks.Balad(la, ln)" target="_blank">بلد</a>
+                    <a class="rounded-xl bg-stone-100 py-2 text-center text-xs font-bold" href="@MapLinks.Google(la, ln)" target="_blank">گوگل‌مپ</a>
+                </div>
+            }
+            @if (Set.Phone != "") { <a class="mt-2 block rounded-xl bg-stone-100 py-2 text-center text-xs font-bold" href="tel:@Fmt.ToEn(Set.Phone)">تماس: <span dir="ltr">@Fmt.Fa(Set.Phone)</span></a> }
+        </section>
+        <footer class="mt-6 text-center text-xs text-stone-400">
+            <div class="flex items-center justify-center gap-1"><Icon Name="map-pin" Size="12" />@(Set.City != "" ? Set.City + "، " : "")@Set.Address</div>
             <div class="mt-1 flex items-center justify-center gap-1"><Icon Name="phone" Size="12" />@Set.Phone</div>
             <div class="mt-3">قیمت‌ها به ریال · @(Set.TaxRate > 0 ? $"{Fmt.Fa(Set.TaxRate)}٪ مالیات بر ارزش افزوده اضافه می‌شود" : "")</div>
         </footer>

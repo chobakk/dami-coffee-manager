@@ -1,0 +1,122 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* The café's details. Used by the first-run setup and by the «اطلاعات کافه» page, so both edit the same data. *@
+<div class="space-y-5">
+    <section>
+        <h3 class="mb-3 font-bold">مشخصات</h3>
+        <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="lbl">نام کافه *</label><input class="inp" @bind="Model.CafeName" @bind:event="oninput" placeholder="مثلاً کافه بهار" /></div>
+            <div><label class="lbl">شعار (روی منو و فاکتور)</label><input class="inp" @bind="Model.Slogan" /></div>
+            <div><label class="lbl">نام مالک / مدیر</label><input class="inp" @bind="Model.OwnerName" /></div>
+            <div><label class="lbl">ساعت کاری</label>
+                <div class="flex items-center gap-2"><input class="inp" type="time" dir="ltr" value="@Model.OpenTime" @onchange="e => Model.OpenTime = e.Value?.ToString() ?? Model.OpenTime" /><span class="text-stone-400">تا</span><input class="inp" type="time" dir="ltr" value="@Model.CloseTime" @onchange="e => Model.CloseTime = e.Value?.ToString() ?? Model.CloseTime" /></div></div>
+            <div><label class="lbl">روز تعطیل</label><input class="inp" @bind="Model.ClosedDays" placeholder="مثلاً جمعه‌ها تا ظهر" /></div>
+            <div><label class="lbl">وای‌فای مهمان (نام / رمز)</label><input class="inp" dir="ltr" @bind="Model.Wifi" /></div>
+            <div class="sm:col-span-2"><label class="lbl">درباره کافه (در منوی مشتری)</label><textarea class="inp" rows="2" @bind="Model.About"></textarea></div>
+        </div>
+    </section>
+
+    <section>
+        <h3 class="mb-3 font-bold">تماس و شبکه‌های اجتماعی</h3>
+        <div class="grid gap-3 sm:grid-cols-3">
+            <div><label class="lbl">تلفن ثابت *</label><input class="inp" dir="ltr" @bind="Model.Phone" @bind:event="oninput" /></div>
+            <div><label class="lbl">موبایل</label><input class="inp" dir="ltr" @bind="Model.Mobile" /></div>
+            <div><label class="lbl">ایمیل</label><input class="inp" dir="ltr" type="email" @bind="Model.Email" /></div>
+            <div><label class="lbl">اینستاگرام</label><input class="inp" dir="ltr" @bind="Model.Instagram" placeholder="cafe.name" /></div>
+            <div><label class="lbl">تلگرام</label><input class="inp" dir="ltr" @bind="Model.Telegram" placeholder="cafe_name" /></div>
+            <div><label class="lbl">وب‌سایت</label><input class="inp" dir="ltr" @bind="Model.Website" /></div>
+        </div>
+    </section>
+
+    <section>
+        <h3 class="mb-3 font-bold">آدرس و موقعیت روی نقشه</h3>
+        <div class="grid gap-3 sm:grid-cols-[1fr_1fr_2fr]">
+            <div><label class="lbl">شهر</label><input class="inp" @bind="Model.City" /></div>
+            <div><label class="lbl">کد پستی</label><input class="inp" dir="ltr" @bind="Model.PostalCode" /></div>
+            <div class="sm:col-span-3"><label class="lbl">آدرس کامل *</label><input class="inp" @bind="Model.Address" @bind:event="oninput" /></div>
+        </div>
+        <div class="mt-3 grid gap-3 lg:grid-cols-[1fr_260px]">
+            <div>
+                <div id="@mapId" class="h-72 w-full overflow-hidden rounded-2xl bg-stone-100 ring-1 ring-stone-200 dark:bg-white/5 dark:ring-white/10"></div>
+                <p class="mt-1 text-xs text-stone-400">روی نقشه کلیک کنید یا پین را بکشید. (نمایش نقشه اینترنت لازم دارد)</p>
+            </div>
+            <div class="space-y-2">
+                <label class="lbl">یا لینک نشان / بلد / گوگل‌مپ را بچسبانید</label>
+                <input class="inp" dir="ltr" @bind="link" placeholder="https://neshan.org/maps/@@35.7,51.4…" />
+                <button class="btn btn-secondary btn-sm w-full" @onclick="UseLink"><Icon Name="map-pin" Size="14" />ثبت موقعیت از لینک</button>
+                <button class="btn btn-ghost btn-sm w-full" @onclick="UseMyLocation"><Icon Name="map-pin" Size="14" />موقعیت فعلی همین دستگاه</button>
+                @if (msg != null) { <p class="text-xs text-amber-600">@msg</p> }
+                @if (Model.Lat is double la && Model.Lng is double ln)
+                {
+                    <div class="rounded-xl bg-emerald-50 p-2 text-center text-xs text-emerald-700 dark:bg-emerald-500/10" dir="ltr">@MapLinks.Text(la, ln)</div>
+                    <div class="grid grid-cols-3 gap-1">
+                        <a class="btn btn-secondary btn-sm px-1" href="@MapLinks.Neshan(la, ln)" target="_blank">نشان</a>
+                        <a class="btn btn-secondary btn-sm px-1" href="@MapLinks.Balad(la, ln)" target="_blank">بلد</a>
+                        <a class="btn btn-secondary btn-sm px-1" href="@MapLinks.Google(la, ln)" target="_blank">گوگل</a>
+                    </div>
+                    <button class="btn btn-ghost btn-sm w-full text-rose-600" @onclick="Clear">حذف موقعیت</button>
+                }
+            </div>
+        </div>
+    </section>
+
+    @if (!Compact)
+    {
+        <section>
+            <h3 class="mb-3 font-bold">اطلاعات حقوقی و فاکتور</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+                <div><label class="lbl">کد اقتصادی</label><input class="inp" dir="ltr" @bind="Model.EconomicCode" /></div>
+                <div><label class="lbl">شناسه ملی / کد ملی</label><input class="inp" dir="ltr" @bind="Model.NationalId" /></div>
+                <div class="sm:col-span-2"><label class="lbl">متن پایین فاکتور</label><input class="inp" @bind="Model.ReceiptFooter" /></div>
+            </div>
+        </section>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public Settings Model { get; set; } = default!;
+    [Parameter] public bool Compact { get; set; }
+    readonly string mapId = "map-" + NewId.Make();
+    DotNetObjectReference<CafeInfoForm>? self;
+    string link = "";
+    string? msg;
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!first) return;
+        self = DotNetObjectReference.Create(this);
+        try { await JS.InvokeAsync<bool>("cafe.map", mapId, Model.Lat, Model.Lng, self); } catch { }
+    }
+
+    [JSInvokable]
+    public void SetPos(double lat, double lng)
+    {
+        Model.Lat = Math.Round(lat, 6); Model.Lng = Math.Round(lng, 6); msg = null;
+        StateHasChanged();
+    }
+
+    async Task Move()
+    {
+        if (Model.Lat is double la && Model.Lng is double ln) { try { await JS.InvokeVoidAsync("cafe.mapMove", mapId, la, ln); } catch { } }
+    }
+
+    async Task UseLink()
+    {
+        if (MapLinks.Parse(link) is { } p) { Model.Lat = p.Lat; Model.Lng = p.Lng; msg = null; link = ""; await Move(); }
+        else msg = "مختصات در این لینک پیدا نشد. لینک کامل (نه کوتاه‌شده) را از نشان یا گوگل‌مپ کپی کنید.";
+    }
+
+    async Task UseMyLocation()
+    {
+        var p = await JS.InvokeAsync<double[]?>("cafe.myLocation");
+        if (p == null) { msg = "مرورگر اجازه موقعیت نداد (فقط روی همان کامپیوتر با آدرس localhost کار می‌کند)."; return; }
+        Model.Lat = Math.Round(p[0], 6); Model.Lng = Math.Round(p[1], 6); msg = null; await Move();
+    }
+
+    void Clear() { Model.Lat = null; Model.Lng = null; }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("cafe.mapDispose", mapId); } catch { }
+        self?.Dispose();
+    }
+}

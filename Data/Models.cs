@@ -174,6 +174,22 @@ public class Settings
     public string Phone { get; set; } = "۰۲۱-۸۸۰۰۰۰۰۰";
     public string Instagram { get; set; } = "dami.cafe";
     public string Wifi { get; set; } = "dami-guest / 12345678";
+    // full café details (page «اطلاعات کافه»)
+    public string OwnerName { get; set; } = "";
+    public string Mobile { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string Website { get; set; } = "";
+    public string Telegram { get; set; } = "";
+    public string City { get; set; } = "";
+    public string PostalCode { get; set; } = "";
+    public string EconomicCode { get; set; } = "";   // کد اقتصادی
+    public string NationalId { get; set; } = "";     // شناسه ملی
+    public string OpenTime { get; set; } = "08:00";
+    public string CloseTime { get; set; } = "23:00";
+    public string ClosedDays { get; set; } = "";
+    public string About { get; set; } = "";
+    public double? Lat { get; set; }
+    public double? Lng { get; set; }
     public double TaxRate { get; set; } = 10;
     public double ServiceRate { get; set; }
     public bool ServiceDineInOnly { get; set; } = true;

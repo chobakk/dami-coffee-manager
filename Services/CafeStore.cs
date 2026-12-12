@@ -39,11 +39,65 @@ public class CafeStore
         // No database file beside the program = a new workplace: the first-run setup creates it.
         if (!File.Exists(DbFile)) { NeedsSetup = true; return; }
         db.Database.EnsureCreated();
+        Upgrade(db);
         if (!db.Settings.Any()) { NeedsSetup = true; return; }
         Load();
     }
 
     public string DbFile { get; } = "";
+
+    /// <summary>
+    /// Bring a database made by an older version up to date: add any table or column the current model has
+    /// and the file lacks. Data is never removed, so an update keeps every order, customer and setting.
+    /// </summary>
+    static void Upgrade(CafeDb db)
+    {
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open) conn.Open();
+        foreach (var et in db.Model.GetEntityTypes())
+        {
+            var table = et.GetTableName();
+            if (table == null) continue;
+            var cols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = $"PRAGMA table_info(\"{table}\")";
+                using var r = cmd.ExecuteReader();
+                while (r.Read()) cols.Add(r.GetString(1));
+            }
+            if (cols.Count == 0)
+            {
+                // a whole new table: let EF create it from its own script
+                var script = db.Database.GenerateCreateScript();
+                var start = script.IndexOf($"CREATE TABLE \"{table}\"", StringComparison.Ordinal);
+                if (start < 0) continue;
+                var end = script.IndexOf(");", start, StringComparison.Ordinal);
+                db.Database.ExecuteSqlRaw(script[start..(end + 2)]);
+                continue;
+            }
+            var so = Microsoft.EntityFrameworkCore.Metadata.StoreObjectIdentifier.Table(table, null);
+            object? sample = null;
+            try { sample = Activator.CreateInstance(et.ClrType); } catch { }
+            foreach (var p in et.GetProperties())
+            {
+                var col = p.GetColumnName(so);
+                if (col == null || cols.Contains(col)) continue;
+                var type = p.GetColumnType();
+                // new columns start with the value a fresh object has (e.g. opening time 08:00)
+                var v = sample != null && p.PropertyInfo != null ? p.PropertyInfo.GetValue(sample) : null;
+                var def = v switch
+                {
+                    null => p.IsNullable ? "NULL" : type.Contains("TEXT", StringComparison.OrdinalIgnoreCase) ? "''" : "0",
+                    string str => "'" + str.Replace("'", "''") + "'",
+                    bool bo => bo ? "1" : "0",
+                    Enum en => Convert.ToInt64(en).ToString(),
+                    IFormattable num => num.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
+                    _ => p.IsNullable ? "NULL" : "''",
+                };
+                db.Database.ExecuteSqlRaw($"ALTER TABLE \"{table}\" ADD COLUMN \"{col}\" {type} {(p.IsNullable ? "" : "NOT NULL ")}DEFAULT {def}");
+            }
+        }
+    }
     public bool NeedsSetup { get; private set; }
 
     /// <summary>First run: create a fresh database for this café from what the owner entered.</summary>

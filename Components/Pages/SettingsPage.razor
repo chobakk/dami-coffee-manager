@@ -5,18 +5,11 @@
     <button class="btn btn-primary" @onclick="Save"><Icon Name="check" Size="16" />ذخیره تغییرات</button>
 </PageHeader>
 <div class="grid gap-5 xl:grid-cols-2">
-    <div class="card p-5">
-        <h3 class="mb-4 font-bold">اطلاعات کافه</h3>
-        <div class="grid gap-3 sm:grid-cols-2">
-            <div><label class="lbl">نام کافه</label><input class="inp" @bind="f.CafeName" /></div>
-            <div><label class="lbl">شعار</label><input class="inp" @bind="f.Slogan" /></div>
-            <div class="sm:col-span-2"><label class="lbl">آدرس</label><input class="inp" @bind="f.Address" /></div>
-            <div><label class="lbl">تلفن</label><input class="inp" @bind="f.Phone" /></div>
-            <div><label class="lbl">اینستاگرام</label><input class="inp" dir="ltr" @bind="f.Instagram" /></div>
-            <div><label class="lbl">وای‌فای مهمان</label><input class="inp" dir="ltr" @bind="f.Wifi" /></div>
-            <div><label class="lbl">متن پایین فاکتور</label><input class="inp" @bind="f.ReceiptFooter" /></div>
-        </div>
-    </div>
+    <a href="cafe-info" class="card flex items-center gap-4 p-5 transition hover:shadow-md">
+        <div class="grid h-11 w-11 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300"><Icon Name="map-pin" Size="20" /></div>
+        <div class="flex-1"><h3 class="font-bold">اطلاعات کافه</h3><p class="text-sm text-stone-500">@S.Settings.CafeName · @S.Settings.Address</p></div>
+        <Icon Name="external-link" Size="16" Class="text-stone-400" />
+    </a>
     <div class="card p-5">
         <h3 class="mb-4 font-bold">مالی و باشگاه مشتریان</h3>
         <div class="grid gap-3 sm:grid-cols-2">
@@ -145,8 +138,7 @@
     {
         S.UpdateSettings(s =>
         {
-            s.CafeName = f.CafeName; s.Slogan = f.Slogan; s.Address = f.Address; s.Phone = f.Phone; s.Instagram = f.Instagram.TrimStart('@'); s.Wifi = f.Wifi;
-            s.ReceiptFooter = f.ReceiptFooter; s.TaxRate = f.TaxRate; s.ServiceRate = f.ServiceRate; s.ServiceDineInOnly = f.ServiceDineInOnly;
+            s.TaxRate = f.TaxRate; s.ServiceRate = f.ServiceRate; s.ServiceDineInOnly = f.ServiceDineInOnly;
             s.PointsPerAmount = f.PointsPerAmount; s.PointValue = f.PointValue; s.DailyTarget = f.DailyTarget;
         });
         Ses.Toast("تنظیمات ذخیره شد");

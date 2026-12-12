@@ -9,7 +9,7 @@
     <RootNamespace>CafeDami</RootNamespace>
     <DefaultItemExcludes>$(DefaultItemExcludes);out/**</DefaultItemExcludes>
     <!-- Release version. The release workflow sets it from the git tag (v1.2.3 → 1.2.3). -->
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>Dami Café Manager</Product>
     <ApplicationIcon>dami.ico</ApplicationIcon>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
