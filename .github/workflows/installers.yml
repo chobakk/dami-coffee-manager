@@ -52,7 +52,6 @@ jobs:
           Copy-Item "$($src.FullName)\*.dll" installer\prereqs\ucrt\
           if (-not (Test-Path installer\prereqs\ucrt\api-ms-win-crt-string-l1-1-0.dll)) { throw "api-ms-win-crt-string missing" }
           (Get-ChildItem installer\prereqs\ucrt).Count
-          ls -la out/setup installer/prereqs
       - name: Install Inno Setup 6.2.2 (its setups run on Windows 7)
         shell: pwsh
         run: choco install innosetup --version 6.2.2 -y --no-progress --allow-downgrade
