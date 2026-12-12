@@ -33,5 +33,5 @@ foreach ($page in 'https://www.microsoft.com/en-us/download/details.aspx?id=4744
 }
 if (-not $found) { From-Catalog 'KB3063858 Windows 7' '*Windows 7*x64*' 'Windows6.1-KB3063858-x64.msu' }
 Write-Host "WebView2 Runtime 109 (the last one for Windows 7)"
-From-Catalog 'WebView2 Runtime 109.0.1518.140' '*109.0.1518.140*x64*' 'WebView2Runtime-109-x64.exe'
+From-Catalog 'WebView2 Runtime 109.0.1518.140' '*Version 109*x64*1518.140*' 'WebView2Runtime-109-x64.exe'
 Get-ChildItem $dir | Format-Table Name, Length | Out-String | Write-Host
