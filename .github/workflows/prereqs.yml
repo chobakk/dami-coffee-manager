@@ -1,0 +1,25 @@
+# One-off: fetch the Windows 7 extras (VC++, KB3063858, WebView2 109) and keep them in the "win7-prereqs" pre-release,
+# so every installer build can include them without asking Microsoft again.
+name: Windows 7 extras
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download
+        shell: pwsh
+        run: ./installer/get-prereqs.ps1
+      - name: Store in the win7-prereqs pre-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view win7-prereqs >/dev/null 2>&1 || gh release create win7-prereqs --prerelease --title "Windows 7 extras (for the installer)" --notes "Visual C++ 2015-2019 x64, KB3063858, WebView2 Runtime 109 x64. Used by the Windows 7 installer build."
+          gh release upload win7-prereqs installer/prereqs/* --clobber

@@ -1,0 +1,27 @@
+# Downloads the one-time Windows 7 extras into installer/prereqs (run on a Windows build machine).
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$dir = Join-Path $PSScriptRoot 'prereqs'
+New-Item -ItemType Directory -Force $dir | Out-Null
+
+function From-Catalog([string]$query, [string]$titleLike, [string]$out) {
+  $html = (Invoke-WebRequest "https://www.catalog.update.microsoft.com/Search.aspx?q=$([uri]::EscapeDataString($query))" -UseBasicParsing).Content
+  $hits = [regex]::Matches($html, "id=.([0-9a-f\-]{36})_link.[^>]*>\s*([^<]+?)\s*<")
+  foreach ($h in $hits) { Write-Host "  catalog: $($h.Groups[2].Value)" }
+  $hit = $hits | Where-Object { $_.Groups[2].Value -like $titleLike } | Select-Object -First 1
+  if (-not $hit) { throw "Nothing in the Update Catalog like '$titleLike'" }
+  $id = $hit.Groups[1].Value
+  $body = @{ updateIDs = "[{`"size`":0,`"languages`":`"`",`"uidInfo`":`"$id`",`"updateID`":`"$id`"}]" }
+  $dlg = (Invoke-WebRequest 'https://www.catalog.update.microsoft.com/DownloadDialog.aspx' -Method Post -Body $body -UseBasicParsing).Content
+  $url = [regex]::Matches($dlg, "downloadInformation\[0\]\.files\[0\]\.url = '([^']+)'")[0].Groups[1].Value
+  Write-Host "$out <- $url"
+  Invoke-WebRequest $url -OutFile (Join-Path $dir $out) -UseBasicParsing
+}
+
+Write-Host "Visual C++ 2015-2019 x64"
+Invoke-WebRequest 'https://aka.ms/vs/16/release/vc_redist.x64.exe' -OutFile (Join-Path $dir 'vc_redist.x64.exe') -UseBasicParsing
+Write-Host "KB3063858"
+From-Catalog 'KB3063858' '*Windows 7 for x64*' 'Windows6.1-KB3063858-x64.msu'
+Write-Host "WebView2 Runtime 109 (the last one for Windows 7)"
+From-Catalog 'WebView2 Runtime 109.0.1518.140' '*109.0.1518.140*x64*' 'WebView2Runtime-109-x64.exe'
+Get-ChildItem $dir | Format-Table Name, Length | Out-String | Write-Host
