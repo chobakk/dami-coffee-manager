@@ -63,14 +63,19 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
         return Version.TryParse(s, out var v) ? v : new Version(0, 0, 0);
     }
 
-    HttpClient Client()
+    /// <summary>An HttpClient that also works on Windows 7 (TLS 1.2 is off there by default; GitHub and SMS services need it).</summary>
+    public static HttpClient Http(TimeSpan timeout)
     {
 #if WIN7
-        // Windows 7 has TLS 1.2 switched off by default; GitHub needs it
-        var h = new HttpClient(new SocketsHttpHandler { SslOptions = { EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 } }) { Timeout = TimeSpan.FromMinutes(10) };
+        return new HttpClient(new SocketsHttpHandler { SslOptions = { EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 } }) { Timeout = timeout };
 #else
-        var h = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        return new HttpClient { Timeout = timeout };
 #endif
+    }
+
+    HttpClient Client()
+    {
+        var h = Http(TimeSpan.FromMinutes(10));
         h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("DamiCafe-Updater", Current.ToString()));
         if (!string.IsNullOrWhiteSpace(Token)) h.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         return h;

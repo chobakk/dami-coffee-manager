@@ -122,6 +122,7 @@ public static class Program
         s.AddSingleton(web.GetRequiredService<IConfiguration>());
         s.AddSingleton(web.GetRequiredService<CafeStore>());
         s.AddSingleton(web.GetRequiredService<Updater>());
+        s.AddSingleton(web.GetRequiredService<Sms>());
         s.AddSingleton(web.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>());
         s.AddScoped<Session>();
         s.AddScoped<Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage>();

@@ -119,6 +119,8 @@ public class Customer
     public int Visits { get; set; }
     public long Balance { get; set; } // positive = customer owes the café (نسیه)
     public string Note { get; set; } = "";
+    public bool SmsOff { get; set; } // customer asked for no SMS
+    public int BirthdaySmsYear { get; set; } // Jalali year the last birthday SMS went out, so it is sent once a year
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
 
@@ -195,6 +197,11 @@ public class Settings
     public bool ServiceDineInOnly { get; set; } = true;
     public long PointsPerAmount { get; set; } = 100_000; // 1 point per this many Rial spent
     public long PointValue { get; set; } = 5_000; // Rial value of 1 point when redeemed
+    public string SmsProvider { get; set; } = ""; // "" = off, "kavenegar", "smsir"
+    public string SmsApiKey { get; set; } = "";
+    public string SmsSender { get; set; } = ""; // the panel's sender line number
+    public bool SmsBirthdayAuto { get; set; }
+    public string SmsBirthdayText { get; set; } = "{name} عزیز، تولدت مبارک! امروز مهمان {cafe} باشید، یک نوشیدنی هدیه ماست.";
     public string ReceiptFooter { get; set; } = "از انتخاب شما سپاسگزاریم ☕";
     public bool Dark { get; set; }
     public long DailyTarget { get; set; } = 250_000_000;
