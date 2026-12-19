@@ -1,4 +1,5 @@
 using System.IO;
+using System.Printing;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Components.WebView;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Web.WebView2.Core;
 
 namespace CafeDami.Desktop;
 
@@ -52,6 +54,7 @@ public sealed class MainWindow : Window
             st.IsSwipeNavigationEnabled = false;
             st.IsGeneralAutofillEnabled = false;
             st.IsPasswordAutosaveEnabled = false;
+            SetUpPrinting(core, services.GetRequiredService<SilentPrinter>());
         };
         // links to other sites (Neshan, Google Maps, GitHub…) open in the normal browser
         view.UrlLoading += (_, e) =>
@@ -59,6 +62,27 @@ public sealed class MainWindow : Window
             if (!IsAppHost(e.Url.Host)) e.UrlLoadingStrategy = UrlLoadingStrategy.OpenExternally;
         };
         Content = view;
+    }
+
+    /// <summary>Receipts and kitchen tickets print straight to the chosen printer (Persian text as on screen), no dialog.</summary>
+    void SetUpPrinting(CoreWebView2 core, SilentPrinter printer)
+    {
+        try
+        {
+            using var server = new LocalPrintServer();
+            printer.Printers = server.GetPrintQueues([EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections])
+                .Select(q => q.FullName).ToArray();
+        }
+        catch { } // no print spooler: the name can still be typed
+        printer.Print = name => Dispatcher.Invoke(async () =>
+        {
+            var ps = core.Environment.CreatePrintSettings();
+            ps.ShouldPrintHeaderAndFooter = false;
+            ps.ShouldPrintBackgrounds = true;
+            ps.MarginTop = ps.MarginBottom = ps.MarginLeft = ps.MarginRight = 0;
+            if (name != "") ps.PrinterName = name;
+            return await core.PrintAsync(ps) == CoreWebView2PrintStatus.Succeeded;
+        });
     }
 
     // BlazorWebView serves the app from 0.0.0.0 or 0.0.0.1 depending on the .NET version

@@ -12,7 +12,7 @@ public class Session(CafeStore store)
     public Staff? Me => store.Staff.FirstOrDefault(s => s.Id == UserId);
     public List<Toast> Toasts { get; } = [];
     public PrintJob? Print { get; private set; }
-    public bool PrintPending { get; set; }
+    public bool PrintPending { get; private set; }
     public event Action? Changed;
 
     public bool Login(string pin)
@@ -35,7 +35,15 @@ public class Session(CafeStore store)
         _ = Task.Delay(2800).ContinueWith(_ => { Toasts.Remove(t); Changed?.Invoke(); });
     }
 
-    public void PrintDoc(string kind, string id) { Print = new(kind, id); PrintPending = true; Changed?.Invoke(); }
+    // documents wait their turn, so a kitchen ticket and a receipt placed together both print
+    readonly Queue<PrintJob> queue = new();
+    public void PrintDoc(string kind, string id) { queue.Enqueue(new(kind, id)); if (!PrintPending) PrintNext(); }
+    /// <summary>Called by the layout once the shown document has printed.</summary>
+    public void PrintNext()
+    {
+        PrintPending = queue.TryDequeue(out var job);
+        if (job != null) { Print = job; Changed?.Invoke(); }
+    }
 
     public bool Can(params Role[] roles) => Me != null && roles.Contains(Me.Role);
 }
