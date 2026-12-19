@@ -1,5 +1,6 @@
 @page "/customers"
 @inherits CafePage
+@inject Sms Sms
 @{
     var qq = Fmt.ToEn(q.Trim());
     var list = S.Customers.Where(c => qq == "" || c.Name.Contains(qq) || Fmt.ToEn(c.Phone).Contains(qq))
@@ -10,6 +11,7 @@
     var birthdays = S.Customers.Where(c => c.Birthday.Length >= 5 && Fmt.Fa(c.Birthday).Replace("-", "/").Contains("/" + md + "/")).ToList();
 }
 <PageHeader Title="مشتریان و باشگاه وفاداری" Sub="@($"{Fmt.Fa(S.Customers.Count)} مشتری · هر {Fmt.Money(Set.PointsPerAmount)} خرید = ۱ امتیاز")">
+    <button class="btn btn-secondary" @onclick="() => Compose(list)"><Icon Name="smartphone" Size="16" />پیامک به این فهرست</button>
     <button class="btn btn-secondary" @onclick="Export"><Icon Name="download" Size="16" />CSV</button>
     <button class="btn btn-primary" @onclick="() => edit = new Customer()"><Icon Name="user-plus" Size="16" />مشتری جدید</button>
 </PageHeader>
@@ -29,6 +31,8 @@
     <div class="card mb-4 flex items-center gap-3 bg-gradient-to-l from-amber-50 to-white p-4 dark:from-amber-500/10 dark:to-transparent">
         <Icon Name="gift" Size="20" Class="text-amber-600" />
         <span class="text-sm">تولد این ماه: <b>@string.Join("، ", birthdays.Select(c => c.Name))</b></span>
+        @{ var due = Sms.BirthdaysDue(DateTime.Today); }
+        @if (due.Count > 0) { <button class="btn btn-primary btn-sm mr-auto" disabled="@sending" @onclick="SendBirthdays"><Icon Name="gift" Size="14" />پیامک تبریک امروز (@Fmt.Fa(due.Count))</button> }
     </div>
 }
 
@@ -107,6 +111,7 @@
         }
     </ChildContent>
     <Footer>
+        <button class="btn btn-secondary" @onclick="() => { Compose([sc!]); sel = null; }"><Icon Name="smartphone" Size="16" />پیامک</button>
         <button class="btn btn-secondary" @onclick="() => { edit = CafeStore.Clone(sc!); sel = null; }"><Icon Name="pencil" Size="16" />ویرایش</button>
     </Footer>
 </Modal>
@@ -122,6 +127,7 @@
                 <div><label class="lbl">تاریخ تولد (شمسی)</label><input class="inp" dir="ltr" @bind="edit.Birthday" placeholder="1375/04/12" /></div>
                 <div><label class="lbl">امتیاز</label><NumberInput Value="edit.Points" ValueChanged="v => edit.Points = (int)v" /></div>
                 <div class="sm:col-span-2"><label class="lbl">یادداشت</label><input class="inp" @bind="edit.Note" placeholder="مثلاً لاکتوز ندارد" /></div>
+                <div class="sm:col-span-2"><Toggle @bind-Checked="edit.SmsOff" Label="پیامک نمی‌خواهد" /></div>
             </div>
         }
     </ChildContent>
@@ -131,7 +137,48 @@
     </Footer>
 </Modal>
 
+<Modal Open="smsTo != null" OnClose="() => smsTo = null">
+    <Title>ارسال پیامک</Title>
+    <ChildContent>
+        @if (smsTo != null)
+        {
+            var ok = Sms.Reachable(smsTo).Count();
+            <p class="mb-3 text-sm text-stone-500">به @Fmt.Fa(ok) نفر از @Fmt.Fa(smsTo.Count) مشتری (بقیه موبایل درست ندارند یا پیامک نمی‌خواهند).</p>
+            @if (!Sms.Enabled) { <p class="mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-500/10"><a href="settings" class="underline">در تنظیمات</a> سرویس پیامک و کلید API را وارد کنید.</p> }
+            <textarea class="inp" rows="4" @bind="smsText" @bind:event="oninput"></textarea>
+            <p class="mt-1 text-xs text-stone-400">{name} = نام مشتری، {cafe} = نام کافه · @Fmt.Fa(smsText.Length) نویسه</p>
+        }
+    </ChildContent>
+    <Footer>
+        <button class="btn btn-primary" disabled="@(sending || !Sms.Enabled || smsText.Trim() == "")" @onclick="SendSms"><Icon Name="smartphone" Size="16" />@(sending ? "در حال ارسال…" : "ارسال")</button>
+    </Footer>
+</Modal>
+
 @code {
+    List<Customer>? smsTo;
+    string smsText = "{name} عزیز، این هفته با معرفی همین پیامک در {cafe} ۱۰٪ تخفیف بگیرید.";
+    bool sending;
+
+    void Compose(List<Customer> to) => smsTo = to;
+    async Task SendSms()
+    {
+        if (smsTo == null) return;
+        var n = Sms.Reachable(smsTo).Count();
+        if (n > 1 && !await Confirm($"پیامک برای {Fmt.Fa(n)} نفر فرستاده شود؟")) return;
+        sending = true;
+        var (sent, err) = await Sms.SendAsync(smsTo, smsText);
+        sending = false;
+        if (err == null) { smsTo = null; Ses.Toast($"{Fmt.Fa(sent)} پیامک فرستاده شد"); }
+        else Ses.Toast(sent > 0 ? $"{Fmt.Fa(sent)} پیامک رفت، بقیه نه: {err}" : err, "bad");
+    }
+    async Task SendBirthdays()
+    {
+        sending = true;
+        var (sent, err) = await Sms.SendBirthdaysAsync();
+        sending = false;
+        Ses.Toast(err ?? $"{Fmt.Fa(sent)} پیامک تبریک فرستاده شد", err == null ? "ok" : "bad");
+    }
+
     string q = "", filter = "all";
     string? sel;
     Customer? edit;

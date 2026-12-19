@@ -68,6 +68,8 @@ public static class CafeHost
         builder.Services.AddSingleton<CafeStore>();
         builder.Services.AddSingleton<Updater>();
         builder.Services.AddHostedService<UpdateCheckLoop>();
+        builder.Services.AddSingleton<Sms>();
+        builder.Services.AddHostedService<BirthdaySmsLoop>();
         builder.Services.AddScoped<Session>();
         builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(3));
 #if WIN7
