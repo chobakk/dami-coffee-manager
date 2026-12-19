@@ -5,6 +5,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject Updater Up
+@inject IServiceProvider Sp
 @inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage Store
 
 @if (IsPublic)
@@ -156,7 +157,29 @@ else
             savedUser = Ses.UserId;
             if (savedUser == null) await Store.DeleteAsync("uid"); else await Store.SetAsync("uid", savedUser);
         }
-        if (Ses.PrintPending) { Ses.PrintPending = false; await JS.InvokeVoidAsync("cafe.print"); }
+        if (Ses.PrintPending && !printing)
+        {
+            printing = true;
+            try { await PrintShown(Ses.Print!); } catch { } finally { printing = false; Ses.PrintNext(); }
+        }
+    }
+
+    bool printing;
+
+    // receipts, kitchen tickets and shift reports go straight to the thermal printer in the desktop app; A4 sheets and browsers get the dialog
+    async Task PrintShown(PrintJob job)
+    {
+        if (Sp.GetService<SilentPrinter>() is { Print: { } silent } && job.Kind is "receipt" or "kitchen" or "shift")
+        {
+            var name = job.Kind == "kitchen" ? S.Settings.KitchenPrinter : S.Settings.ReceiptPrinter;
+            try
+            {
+                if (!await silent(name)) Ses.Toast($"چاپ نشد؛ چاپگر «{(name == "" ? "پیش‌فرض ویندوز" : name)}» را بررسی کنید", "err");
+                return;
+            }
+            catch { } // older WebView2 without silent printing: fall back to the dialog
+        }
+        await JS.InvokeVoidAsync("cafe.print");
     }
 
     void ClockMe(string id, bool was) { S.Clock(id); Ses.Toast(was ? "خروج ثبت شد" : "ورود ثبت شد", "info"); }

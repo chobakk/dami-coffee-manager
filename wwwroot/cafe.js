@@ -1,6 +1,7 @@
 // Small browser helpers called from C# (printing, file download, clipboard, theme).
 window.cafe = {
-  print: () => setTimeout(() => window.print(), 150),
+  // resolves after the dialog closes, so the next queued document waits its turn
+  print: () => new Promise(r => setTimeout(() => { window.print(); r(); }, 150)),
   download: (name, content, mime) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([content], { type: mime || 'text/plain' }));

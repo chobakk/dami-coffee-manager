@@ -124,6 +124,7 @@ public static class Program
         s.AddSingleton(web.GetRequiredService<Updater>());
         s.AddSingleton(web.GetRequiredService<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>());
         s.AddScoped<Session>();
+        s.AddSingleton<SilentPrinter>();
         s.AddScoped<Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage>();
         return s.BuildServiceProvider();
     }
