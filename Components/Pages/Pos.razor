@@ -360,7 +360,8 @@
         return true;
     }
 
-    Order? Save()
+    // receipt: also print the customer receipt (when the order is sent to the bar; paying prints its own)
+    Order? Save(bool receipt = false)
     {
         if (!Validate()) return null;
         if (d.Id != null && S.Orders.FirstOrDefault(o => o.Id == d.Id) is { } prev)
@@ -371,18 +372,28 @@
             o.Discount = d.Discount; o.PointsRedeemed = d.PointsRedeemed; o.Note = d.Note; o.Address = d.Address;
             if (changed) o.Kitchen = KitchenStatus.New;
             S.UpdateOrder(o);
+            if (changed) AutoPrint(o, receipt);
             return o;
         }
-        return S.CreateOrder(new Order
+        var n = S.CreateOrder(new Order
         {
             Type = d.Type, TableId = d.Type == OrderType.DineIn ? d.TableId : null, CustomerId = d.CustomerId, Lines = d.Lines, Discount = d.Discount,
             PointsRedeemed = d.PointsRedeemed, Note = d.Note, Address = d.Address, StaffId = Ses.UserId,
         });
+        AutoPrint(n, receipt);
+        return n;
+    }
+
+    void AutoPrint(Order o, bool receipt)
+    {
+        if (!Set.AutoPrint) return;
+        Ses.PrintDoc("kitchen", o.Id);
+        if (receipt) Ses.PrintDoc("receipt", o.Id);
     }
 
     void SendToBar()
     {
-        if (Save() is not { } o) return;
+        if (Save(true) is not { } o) return;
         Ses.Toast($"سفارش #{Fmt.Fa(o.Number)} به بار ارسال شد");
         Clear();
     }

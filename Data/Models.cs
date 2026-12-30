@@ -203,6 +203,9 @@ public class Settings
     public bool SmsBirthdayAuto { get; set; }
     public string SmsBirthdayText { get; set; } = "{name} عزیز، تولدت مبارک! امروز مهمان {cafe} باشید، یک نوشیدنی هدیه ماست.";
     public string ReceiptFooter { get; set; } = "از انتخاب شما سپاسگزاریم ☕";
+    public bool AutoPrint { get; set; } = true;       // print the kitchen ticket (and receipt) as soon as an order is placed
+    public string ReceiptPrinter { get; set; } = "";  // "" = the Windows default printer
+    public string KitchenPrinter { get; set; } = "";
     public bool Dark { get; set; }
     public long DailyTarget { get; set; } = 250_000_000;
     public int NextNumber { get; set; } = 1;
