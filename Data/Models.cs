@@ -196,6 +196,9 @@ public class Settings
     public long PointsPerAmount { get; set; } = 100_000; // 1 point per this many Rial spent
     public long PointValue { get; set; } = 5_000; // Rial value of 1 point when redeemed
     public string ReceiptFooter { get; set; } = "از انتخاب شما سپاسگزاریم ☕";
+    public bool AutoPrint { get; set; } = true;       // print the kitchen ticket (and receipt) as soon as an order is placed
+    public string ReceiptPrinter { get; set; } = "";  // "" = the Windows default printer
+    public string KitchenPrinter { get; set; } = "";
     public bool Dark { get; set; }
     public long DailyTarget { get; set; } = 250_000_000;
     public int NextNumber { get; set; } = 1;
