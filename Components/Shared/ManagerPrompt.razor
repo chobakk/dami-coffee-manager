@@ -1,0 +1,53 @@
+@* What the developer's manager app asks for: a required update and announcements. Only before work begins (lock screen, dashboard). *@
+@implements IDisposable
+@inject Updater Up
+@inject NavigationManager Nav
+
+@if (!AtStart || Up.Busy || !UpdatePrompt.Here(Nav, ForAdmin)) { return; }
+@if (State.UpdateRequired && !skipped)
+{
+    <div class="fixed inset-0 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" style="z-index:65" role="alertdialog" aria-label="به‌روزرسانی لازم است">
+        <div class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl dark:bg-espresso-900">
+            <h2 class="text-lg font-extrabold">به‌روزرسانی لازم است</h2>
+            <p class="mt-3 whitespace-pre-wrap text-sm leading-7">@(State.UpdateMessage ?? "برای ادامه کار، نسخه تازه دمی را نصب کنید. اطلاعات کافه سر جایش می‌ماند.")</p>
+            @if (failed) { <p class="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">@(Up.Error ?? "نسخه تازه‌ای در گیت‌هاب پیدا نشد.")</p> }
+            <div class="mt-5 flex justify-end gap-2">
+                @if (failed) { <button class="btn btn-ghost" disabled="@working" @onclick="() => skipped = true">فعلاً ادامه می‌دهم</button> }
+                <button class="btn btn-primary" disabled="@working" @onclick="Update"><Icon Name="download" Size="16" />به‌روزرسانی</button>
+            </div>
+        </div>
+    </div>
+}
+else if (State.Announcements is [var news, ..])
+{
+    <div class="fixed inset-0 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" style="z-index:65" role="dialog" aria-label="@news.Title">
+        <div class="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl dark:bg-espresso-900">
+            <h2 class="text-lg font-extrabold">@news.Title</h2>
+            <p class="scroll-thin mt-3 max-h-52 overflow-y-auto whitespace-pre-wrap text-sm leading-7">@news.Body</p>
+            <div class="mt-5 flex justify-end"><button class="btn btn-primary" @onclick="() => Reporter.Default.Seen(news)">متوجه شدم</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool ForAdmin { get; set; }
+    /// <summary>Nobody is in the middle of something on this screen.</summary>
+    [Parameter] public bool AtStart { get; set; }
+
+    /// <summary>"Continue for now" holds until the program is closed.</summary>
+    static bool skipped;
+    bool working, failed;
+    static ManagerState State => Reporter.Default.State;
+
+    protected override void OnInitialized() { Up.Changed += Refresh; Reporter.Default.Changed += Refresh; }
+    void Refresh() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() { Up.Changed -= Refresh; Reporter.Default.Changed -= Refresh; }
+
+    async Task Update()
+    {
+        working = true;
+        await Up.CheckAsync();
+        failed = !await Up.InstallAsync();
+        working = false;
+    }
+}

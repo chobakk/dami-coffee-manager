@@ -7,10 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CafeDami.Services;
 
-public record ReleaseInfo(Version Version, string Tag, string Notes, DateTime Published, string AssetUrl, long Size, string Page);
+public record ReleaseInfo(Version Version, string Tag, string Notes, DateTime Published, string AssetUrl, long Size, string Page, string? Digest);
 
 /// <summary>
-/// Checks GitHub Releases for a newer DamiCafe.exe, downloads it, backs up the database and swaps the program file.
+/// Checks GitHub Releases for a newer DamiCafe.exe and downloads it in the background. The next start (or "update now")
+/// backs up the database and swaps the program file.
 /// The database (cafe.db) is never replaced by an update.
 /// </summary>
 public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApplicationLifetime life, ILogger<Updater> log)
@@ -31,9 +32,11 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
     public string? DismissedTag { get; set; }
     /// <summary>The "updated to vX" note after a restart, shown once.</summary>
     public bool ShowUpdatedNote { get; set; } = UpdatedFrom != null && UpdatedFrom < Current;
-    public bool ShouldPrompt => UpdateAvailable && !Busy && DismissedTag != Latest!.Tag;
-    public void Dismiss() { DismissedTag = Latest?.Tag; Notify(); }
-    public void Remind() { DismissedTag = null; Notify(); }
+    /// <summary>The user asked for the popup; otherwise it waits until the download is done.</summary>
+    bool _asked;
+    public bool ShouldPrompt => UpdateAvailable && !Busy && DismissedTag != Latest!.Tag && (_asked || Ready);
+    public void Dismiss() { DismissedTag = Latest?.Tag; _asked = false; Notify(); }
+    public void Remind() { DismissedTag = null; _asked = true; Notify(); }
 
     string Repo => cfg["Update:Repo"] ?? "chobakk/dami-coffee-manager";
     string ApiBase => (cfg["Update:Api"] ?? "https://api.github.com").TrimEnd('/');
@@ -49,13 +52,29 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
     public string? Error { get; private set; }
     public string Status { get; private set; } = "";
     public double Progress { get; private set; }
+    /// <summary>An update is being installed and the app is about to restart. Downloading in the background is not busy.</summary>
     public bool Busy { get; private set; }
+    public bool Downloading => _download is { IsCompleted: false };
+    /// <summary>The newest version is downloaded and is installed by the next start.</summary>
+    public bool Ready => UpdateAvailable && File.Exists(StagedFile(Latest!.Version));
     public bool UpdateAvailable => Latest != null && Latest.Version > Current;
     public event Action? Changed;
 
     /// <summary>Only a published program can replace itself (not "dotnet run"). On Windows that is the DamiCafe.exe desktop app.</summary>
     public static bool CanSelfUpdate => Environment.ProcessPath is { } p && !Path.GetFileNameWithoutExtension(p).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
         && (OperatingSystem.IsWindows() ? CafeHost.IsDesktop : true);
+
+    // A finished download waits next to the program as DamiCafe.update-1.4.0.exe; ".tried" beside it means a start already tried to install it.
+    static string Exe => Environment.ProcessPath!;
+    static string StagedPrefix => Path.GetFileNameWithoutExtension(Exe) + ".update-";
+    static string StagedFile(Version v) => Path.Combine(Path.GetDirectoryName(Exe)!, StagedPrefix + v + Path.GetExtension(Exe));
+    static Version? StagedVersion(string file)
+    {
+        var s = Path.GetFileName(file)[StagedPrefix.Length..];
+        var ext = Path.GetExtension(Exe);
+        return s.EndsWith(ext, StringComparison.OrdinalIgnoreCase) && Version.TryParse(s[..^ext.Length], out var v) ? v : null;
+    }
+    static string[] StagedFiles() => Directory.GetFiles(Path.GetDirectoryName(Exe)!, StagedPrefix + "*");
 
     static Version ParseVersion(string s)
     {
@@ -88,6 +107,7 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
         try
         {
             using var h = Client();
+            h.Timeout = TimeSpan.FromSeconds(30);   // a blocked GitHub often hangs instead of failing
             h.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             using var res = await h.GetAsync($"{ApiBase}/repos/{Repo}/releases/latest");
             if (res.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -102,8 +122,12 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
             var url = string.IsNullOrWhiteSpace(Token) ? asset.GetProperty("browser_download_url").GetString()! : asset.GetProperty("url").GetString()!;
             Latest = new ReleaseInfo(ParseVersion(tag), tag, r.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "",
                 r.TryGetProperty("published_at", out var p) && p.ValueKind == JsonValueKind.String ? p.GetDateTime().ToLocalTime() : DateTime.Now,
-                url, asset.GetProperty("size").GetInt64(), r.GetProperty("html_url").GetString() ?? "");
+                url, asset.GetProperty("size").GetInt64(), r.GetProperty("html_url").GetString() ?? "",
+                asset.TryGetProperty("digest", out var d) ? d.GetString() : null);
             Error = null;
+            // a release that was taken back must not be installed by the next start
+            if (CanSelfUpdate)
+                foreach (var f in StagedFiles().Where(f => StagedVersion(f) > Latest.Version)) File.Delete(f);
         }
         catch (Exception e)
         {
@@ -115,63 +139,79 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
         return Latest;
     }
 
-    /// <summary>Download the new program, back up the database, swap the files and restart.</summary>
+    readonly object _gate = new();
+    Task<string?>? _download;
+
+    /// <summary>Downloads the latest version next to the program, or joins the download that is running. Returns the file, or null (see Error).</summary>
+    public Task<string?> DownloadAsync()
+    {
+        lock (_gate) return Downloading ? _download! : _download = Task.Run(() => Download(Latest!));
+    }
+
+    async Task<string?> Download(ReleaseInfo r)
+    {
+        var file = StagedFile(r.Version);
+        if (File.Exists(file)) return file;
+        var part = file + ".part";
+        try
+        {
+            Progress = 0;
+            using (var h = Client())
+            await using (var dst = File.Create(part))
+            {
+                h.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
+                using var stalled = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+                using var res = await h.GetAsync(r.AssetUrl, HttpCompletionOption.ResponseHeadersRead, stalled.Token);
+                res.EnsureSuccessStatusCode();
+                await using var src = await res.Content.ReadAsStreamAsync();
+                var buf = new byte[81920]; long done = 0; int n;
+                while ((n = await src.ReadAsync(buf, stalled.Token)) > 0)
+                {
+                    stalled.CancelAfter(TimeSpan.FromMinutes(3));
+                    await dst.WriteAsync(buf.AsMemory(0, n)); done += n;
+                    var percent = Math.Floor(100.0 * done / r.Size);
+                    if (percent != Progress) { Progress = percent; Notify(); }
+                }
+                if (done != r.Size) throw new Exception("دانلود ناقص ماند");
+            }
+            if (r.Digest?.StartsWith("sha256:") == true)
+            {
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                using var f = File.OpenRead(part);
+                if (!Convert.ToHexString(sha.ComputeHash(f)).Equals(r.Digest[7..], StringComparison.OrdinalIgnoreCase)) throw new Exception("فایل دانلودشده سالم نیست");
+            }
+#if !WIN7
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(part, File.GetUnixFileMode(Exe));
+#endif
+            File.Move(part, file, overwrite: true);
+            Notify();
+            return file;
+        }
+        catch (Exception e)
+        {
+            log.LogWarning("Update download failed: {Msg}", e.Message);
+            Error = e is HttpRequestException or OperationCanceledException ? "اتصال به گیت‌هاب برقرار نشد" : "دانلود نسخه جدید انجام نشد: " + e.Message;
+            try { File.Delete(part); } catch { }
+            Notify();
+            return null;
+        }
+    }
+
+    /// <summary>Install now: finish the download if needed, back up the database, swap the files and restart.</summary>
     public async Task<bool> InstallAsync()
     {
         if (Busy || Latest == null || !UpdateAvailable) return false;
         if (!CanSelfUpdate) { Error = "به‌روزرسانی خودکار فقط در نسخه نصبی (DamiCafe.exe) کار می‌کند"; Notify(); return false; }
-        Busy = true; Error = null; Progress = 0;
-        var exe = Environment.ProcessPath!;
-        var dir = Path.GetDirectoryName(exe)!;
-        var newFile = Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + ".new" + Path.GetExtension(exe));
+        Busy = true; Error = null;
         try
         {
-            // 1. download
             Status = "در حال دانلود نسخه جدید…"; Notify();
-            using (var h = Client())
-            {
-                h.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/octet-stream"));
-                using var res = await h.GetAsync(Latest.AssetUrl, HttpCompletionOption.ResponseHeadersRead);
-                res.EnsureSuccessStatusCode();
-                var total = res.Content.Headers.ContentLength ?? Latest.Size;
-                await using var src = await res.Content.ReadAsStreamAsync();
-                await using var dst = File.Create(newFile);
-                var buf = new byte[81920]; long done = 0; int n; var lastTick = 0L;
-                while ((n = await src.ReadAsync(buf)) > 0)
-                {
-                    await dst.WriteAsync(buf.AsMemory(0, n)); done += n;
-                    if (total > 0 && Environment.TickCount64 - lastTick > 250) { Progress = 100.0 * done / total; lastTick = Environment.TickCount64; Notify(); }
-                }
-                if (total > 0 && done != total) throw new Exception("دانلود ناقص ماند");
-            }
-#if !WIN7
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(newFile, File.GetUnixFileMode(exe));
-#endif
+            if (await DownloadAsync() is not { } file) { Busy = false; Status = ""; Notify(); return false; }
             Progress = 100;
-
-            // 2. back up the database (a consistent copy, even while it is in use)
             Status = "پشتیبان‌گیری از اطلاعات…"; Notify();
-            var backups = Path.Combine(dir, "backups");
-            Directory.CreateDirectory(backups);
-            var bak = Path.Combine(backups, $"cafe-before-{Latest.Tag}-{DateTime.Now:yyyyMMdd-HHmm}.db");
-            if (File.Exists(CafeHost.DbPath))   // nothing to back up before first-run setup (and don't create an empty db)
-                await using (var db = await dbf.CreateDbContextAsync())
-                    await db.Database.ExecuteSqlRawAsync("VACUUM INTO {0}", bak);
-
-            // 3. start the downloaded program in "finish update" mode. It waits for this one to exit,
-            //    copies itself over DamiCafe.exe and starts it. (A running program file can't be overwritten.)
+            BackUp(file);
             Status = "نصب و راه‌اندازی دوباره…"; Notify();
-            var psi = new ProcessStartInfo(newFile) { UseShellExecute = false, WorkingDirectory = dir };
-            psi.ArgumentList.Add("--finish-update"); psi.ArgumentList.Add(exe);
-            psi.ArgumentList.Add("--wait-pid"); psi.ArgumentList.Add(Environment.ProcessId.ToString());
-            var old = Environment.GetCommandLineArgs().Skip(1).ToList();
-            for (var k = 0; k < old.Count; k++)
-            {
-                if (old[k] is "--wait-pid" or "--updated-from") { k++; continue; }   // these are per run
-                if (old[k] != "--no-browser") psi.ArgumentList.Add(old[k]);
-            }
-            psi.ArgumentList.Add("--updated-from"); psi.ArgumentList.Add(Current.ToString());
-            Process.Start(psi);
+            StartInstaller(file, Environment.GetCommandLineArgs().Skip(1).Where(a => a != "--no-browser").Append("--no-browser"));
             _ = Task.Delay(1000).ContinueWith(_ => life.StopApplication());
             return true;
         }
@@ -179,15 +219,64 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
         {
             log.LogError(e, "Update failed");
             Error = "به‌روزرسانی انجام نشد: " + e.Message;
-            try { if (File.Exists(newFile)) File.Delete(newFile); } catch { }
             Busy = false; Status = ""; Notify();
             return false;
         }
     }
 
+    /// <summary>At start-up, before the web server runs: install what the last run downloaded. Returns true when this process should exit straight away.</summary>
+    public bool InstallDownloaded()
+    {
+        if (!CanSelfUpdate || cfg["Update:Auto"] == "false") return false;
+        try
+        {
+            var file = StagedFiles().Where(f => StagedVersion(f) > Current).OrderByDescending(StagedVersion).FirstOrDefault();
+            // one try per version: if it does not work out, the café must still be able to open the program
+            if (file == null || File.Exists(file + ".tried")) return false;
+            BackUp(file);
+            File.WriteAllText(file + ".tried", "");
+            StartInstaller(file, Environment.GetCommandLineArgs().Skip(1));
+            return true;
+        }
+        catch (Exception e)
+        {
+            log.LogError(e, "Installing the downloaded update failed");
+            return false;
+        }
+    }
+
+    /// <summary>A consistent copy of the database, even while it is in use.</summary>
+    void BackUp(string file)
+    {
+        if (!File.Exists(CafeHost.DbPath)) return;   // nothing to back up before first-run setup (and don't create an empty db)
+        var backups = Path.Combine(Path.GetDirectoryName(Exe)!, "backups");
+        Directory.CreateDirectory(backups);
+        using var db = dbf.CreateDbContext();
+        db.Database.ExecuteSqlRaw("VACUUM INTO {0}", Path.Combine(backups, $"cafe-before-v{StagedVersion(file)}-{DateTime.Now:yyyyMMdd-HHmmss}.db"));
+    }
+
     /// <summary>
-    /// Second half of an update, run from DamiCafe.new.exe: wait for the old program to exit, copy this file over it,
-    /// start it and quit. Returns true when this process should exit straight away.
+    /// Start the downloaded program in "finish update" mode. It waits for this one to exit, puts itself in place of
+    /// DamiCafe.exe and starts it. (A running program file can't be overwritten.)
+    /// </summary>
+    static void StartInstaller(string file, IEnumerable<string> args)
+    {
+        var psi = new ProcessStartInfo(file) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(Exe)! };
+        psi.ArgumentList.Add("--finish-update"); psi.ArgumentList.Add(Exe);
+        psi.ArgumentList.Add("--wait-pid"); psi.ArgumentList.Add(Environment.ProcessId.ToString());
+        var old = args.ToList();
+        for (var k = 0; k < old.Count; k++)
+        {
+            if (old[k] is "--wait-pid" or "--updated-from") { k++; continue; }   // these are per run
+            psi.ArgumentList.Add(old[k]);
+        }
+        psi.ArgumentList.Add("--updated-from"); psi.ArgumentList.Add(Current.ToString());
+        Process.Start(psi);
+    }
+
+    /// <summary>
+    /// Second half of an update, run from the downloaded file: wait for the old program to exit, put a copy of this file in its
+    /// place, start it and quit. If that fails, the old program is started again. Returns true when this process should exit straight away.
     /// </summary>
     public static bool FinishUpdate(string[] args)
     {
@@ -201,33 +290,36 @@ public class Updater(IConfiguration cfg, IDbContextFactory<CafeDb> dbf, IHostApp
             if (int.TryParse(rest[w + 1], out var pid)) { try { Process.GetProcessById(pid).WaitForExit(60_000); } catch { } }
             rest.RemoveRange(w, 2);
         }
-        for (var n = 0; ; n++)
+        // copy first, then swap in one step, so a full disk or a power cut can't leave half a program
+        var copy = Path.Combine(Path.GetDirectoryName(target)!, Path.GetFileNameWithoutExtension(target) + ".update-copy" + Path.GetExtension(target));
+        for (var n = 0; n < 40; n++)
         {
-            try { File.Copy(Environment.ProcessPath!, target, overwrite: true); break; }
-            catch when (n < 40) { Thread.Sleep(500); }
+            try { File.Copy(Exe, copy, overwrite: true); File.Move(copy, target, overwrite: true); break; }
+            catch { Thread.Sleep(500); }
         }
         var psi = new ProcessStartInfo(target) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(target)! };
-        foreach (var a in rest.Where(a => a != "--no-browser")) psi.ArgumentList.Add(a);
-        psi.ArgumentList.Add("--no-browser");
+        foreach (var a in rest) psi.ArgumentList.Add(a);
         psi.ArgumentList.Add("--wait-pid"); psi.ArgumentList.Add(Environment.ProcessId.ToString());
         Process.Start(psi);
         return true;
     }
 
-    /// <summary>Remove the downloaded copy left behind by an update.</summary>
+    /// <summary>Remove what earlier updates and broken-off downloads left behind, but keep a newer version that is still to be installed.</summary>
     public static void CleanUp()
     {
-        if (Environment.ProcessPath is not { } exe) return;
-        var dir = Path.GetDirectoryName(exe)!;
-        foreach (var tag in new[] { ".new", ".old" })
+        if (!CanSelfUpdate) return;
+        var keep = StagedFiles().Where(f => StagedVersion(f) > Current).ToList();
+        var dir = Path.GetDirectoryName(Exe)!;
+        // ".new" is the download of versions up to 1.3.0
+        foreach (var f in StagedFiles().Append(Path.Combine(dir, Path.GetFileNameWithoutExtension(Exe) + ".new" + Path.GetExtension(Exe))))
         {
-            var f = Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + tag + Path.GetExtension(exe));
+            if (keep.Any(k => f == k || f == k + ".tried")) continue;
             for (var n = 0; n < 10 && File.Exists(f); n++) { try { File.Delete(f); } catch { Thread.Sleep(500); } }
         }
     }
 }
 
-/// <summary>Looks for updates at start-up and every 6 hours.</summary>
+/// <summary>Looks for updates at start-up and every 6 hours, and downloads them in the background.</summary>
 public class UpdateCheckLoop(Updater up, IConfiguration cfg) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -241,7 +333,9 @@ public class UpdateCheckLoop(Updater up, IConfiguration cfg) : BackgroundService
                 await up.CheckAsync();
                 // optional: install without asking (unattended PCs, and the Windows update test)
                 if (cfg["Update:AutoInstall"] == "true" && up.UpdateAvailable) await up.InstallAsync();
-                await Task.Delay(TimeSpan.FromHours(6), stop);
+                else if (up.UpdateAvailable && Updater.CanSelfUpdate) await up.DownloadAsync();
+                // the internet may come up later than the PC does
+                await Task.Delay(up.Error == null ? TimeSpan.FromHours(6) : TimeSpan.FromMinutes(30), stop);
             }
         }
         catch (OperationCanceledException) { }

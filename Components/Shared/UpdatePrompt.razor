@@ -36,6 +36,7 @@
             else
             {
                 var notes = Up.UpdateAvailable || Up.Latest?.Version == Updater.Current ? Up.Latest?.Notes : null;
+                @if (Up.UpdateAvailable && Reporter.Default.State.UpdateMessage is { } message) { <p class="mb-3 whitespace-pre-wrap text-sm leading-7">@message</p> }
                 @if (!string.IsNullOrWhiteSpace(notes))
                 {
                     <div class="mb-1 text-sm font-bold">@(Up.UpdateAvailable ? "چه چیزهایی تازه است:" : "تغییرات این نسخه:")</div>
@@ -47,7 +48,12 @@
                 }
                 @if (Up.UpdateAvailable)
                 {
-                    <p class="mt-3 text-xs text-stone-500">حجم دانلود: @Fmt.Fa(Math.Round(Up.Latest!.Size / 1048576.0)) مگابایت · اطلاعات کافه دست نمی‌خورد و قبلش پشتیبان گرفته می‌شود.</p>
+                    <p class="mt-3 text-xs text-stone-500">
+                        @(Up.Ready ? "دانلود شده است. اگر «بعداً» را بزنید، دفعه بعد که دمی را باز کنید نصب می‌شود."
+                            : Up.Downloading ? $"در حال دانلود در پس‌زمینه: {Fmt.Fa(Up.Progress)}٪"
+                            : $"حجم دانلود: {Fmt.Fa(Math.Round(Up.Latest!.Size / 1048576.0))} مگابایت")
+                        · اطلاعات کافه دست نمی‌خورد و قبلش پشتیبان گرفته می‌شود.
+                    </p>
                     @if (Up.Error != null) { <p class="mt-3 rounded-xl bg-rose-50 p-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">@Up.Error</p> }
                 }
             }
@@ -73,9 +79,8 @@
     /// <summary>Only on the café PC's own app window (not tablets/phones), or on a server-only install for the admin.</summary>
     [Parameter] public bool ForAdmin { get; set; }
 
-    bool InWindow => new Uri(Nav.BaseUri).Host is "0.0.0.0" or "0.0.0.1";
-    bool Here => InWindow || (!CafeHost.IsDesktop && ForAdmin);
-    bool Show => Here && Updater.CanSelfUpdate && (Up.Busy || Up.ShouldPrompt || Up.ShowUpdatedNote);
+    public static bool Here(NavigationManager nav, bool forAdmin) => new Uri(nav.BaseUri).Host is "0.0.0.0" or "0.0.0.1" || (!CafeHost.IsDesktop && forAdmin);
+    bool Show => Here(Nav, ForAdmin) && Updater.CanSelfUpdate && (Up.Busy || Up.ShouldPrompt || Up.ShowUpdatedNote);
 
     static string Ver(Version v) => Fmt.Fa(v.ToString(3));
 

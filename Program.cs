@@ -15,6 +15,8 @@ if (!CafeHost.IsDev && CafeHost.PortBusy(a))
 }
 
 var app = CafeHost.Build(a);
+if (app.Services.GetRequiredService<Updater>().InstallDownloaded()) return;
+if (!CafeHost.IsDev) Reporter.Default.Start();
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     if (CafeHost.IsDev) return;
