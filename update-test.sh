@@ -2,6 +2,7 @@
 # End-to-end test of the background update on Linux, against a local stand-in for GitHub.
 # Usage: ./update-test.sh   (builds versions 1.0.0 and 9.9.9; needs the .NET SDK, python3 and curl)
 set -euo pipefail
+export CI=true   # keeps the test runs out of the developer's device list
 cd "$(dirname "$0")"
 T=$(mktemp -d); N=DamiCafe-linux-x64; PORT=5871; API=5872
 stop() { pkill -f "^(\./|$T/app/)$N" || true; sleep 2; }

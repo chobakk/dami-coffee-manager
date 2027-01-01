@@ -10,7 +10,7 @@ namespace CafeDami.Services;
 /// <summary>Where reports for the developer's manager app go. Nothing here is secret: it can only submit reports. An empty Url switches everything off.</summary>
 public static class ReportSettings
 {
-    public const string Url = "", ApiKey = "", App = "dami", AppKey = "dami_25a1a03ae42c5883620d32fe";
+    public const string Url = "https://ezlmbhfqbwkiylagylrj.supabase.co/rest/v1/rpc/report", ApiKey = "sb_publishable_vIugnWSfIbBjua8WKs13rg_tmnWfXIT", App = "dami", AppKey = "dami_25a1a03ae42c5883620d32fe";
 }
 
 public record Announcement(long Id, string Title, string Body);
@@ -27,8 +27,8 @@ public sealed class Reporter(HttpClient http, string url, string apiKey, string 
     enum Answer { Done, Drop, Keep }
     record Saved(bool Blocked, string? RandomId, HashSet<long> Seen);
 
-    /// <summary>Kept per device, not next to cafe.db, which moves to another PC with the café.</summary>
-    public static readonly Reporter Default = new(Updater.Http(TimeSpan.FromSeconds(30)), ReportSettings.Url, ReportSettings.ApiKey, ReportSettings.App, ReportSettings.AppKey, Updater.Current.ToString(3),
+    /// <summary>Kept per device, not next to cafe.db, which moves to another PC with the café. Off in automated tests (CI), which would show up as devices.</summary>
+    public static readonly Reporter Default = new(Updater.Http(TimeSpan.FromSeconds(30)), Environment.GetEnvironmentVariable("CI") == "true" ? "" : ReportSettings.Url, ReportSettings.ApiKey, ReportSettings.App, ReportSettings.AppKey, Updater.Current.ToString(3),
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) is { Length: > 0 } local ? Path.Combine(local, "Dami") : AppContext.BaseDirectory);
 
     readonly Lock _gate = new();
