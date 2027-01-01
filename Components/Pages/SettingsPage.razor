@@ -98,7 +98,7 @@
             <div class="grid h-11 w-11 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300"><Icon Name="download" Size="20" /></div>
             <div class="flex-1">
                 <h3 class="font-bold">نسخه و به‌روزرسانی</h3>
-                <p class="text-sm text-stone-500">نسخه فعلی: <b dir="ltr">v@Updater.Current.ToString(3)</b>
+                <p class="text-sm text-stone-500">نسخه فعلی: <b dir="ltr">@("v" + Updater.Current.ToString(3))</b>
                     @if (Up.LastCheck != null) { <span> · آخرین بررسی @Fmt.JTime(Up.LastCheck.Value)</span> }</p>
             </div>
             <button class="btn btn-secondary" disabled="@(checking || Up.Busy)" @onclick="Check"><Icon Name="rotate-ccw" Size="16" />@(checking ? "در حال بررسی…" : "بررسی نسخه جدید")</button>
@@ -114,11 +114,13 @@
                     <span class="text-xs text-stone-500">@Fmt.JDate(r.Published) · @Fmt.Num(r.Size / 1048576.0) مگابایت</span>
                     @if (Updater.CanSelfUpdate)
                     {
-                        <button class="btn btn-success mr-auto" disabled="@Up.Busy" @onclick="Install"><Icon Name="download" Size="16" />دانلود و نصب</button>
+                        <button class="btn btn-success mr-auto" disabled="@Up.Busy" @onclick="Install"><Icon Name="download" Size="16" />@(Up.Ready ? "نصب الان" : "دانلود و نصب")</button>
                     }
                     else { <a class="btn btn-secondary mr-auto" href="@r.Page" target="_blank"><Icon Name="external-link" Size="16" />صفحه دانلود</a> }
                 </div>
                 @if (r.Notes != "") { <pre class="mt-3 whitespace-pre-wrap font-sans text-sm text-stone-600 dark:text-stone-300">@r.Notes</pre> }
+                @if (Up.Ready && !Up.Busy) { <p class="mt-3 text-sm text-stone-600 dark:text-stone-300">دانلود شده است و دفعه بعد که دمی را باز کنید نصب می‌شود.</p> }
+                else if (Up.Downloading && !Up.Busy) { <p class="mt-3 text-sm text-stone-600 dark:text-stone-300">در حال دانلود در پس‌زمینه: @Fmt.Fa(Up.Progress)٪</p> }
                 @if (Up.Busy)
                 {
                     <div class="mt-3 text-sm font-medium">@Up.Status</div>
@@ -130,6 +132,19 @@
         else if (Up.Latest != null && Up.Error == null) { <p class="mt-3 text-sm text-emerald-600">برنامه به‌روز است ✓</p> }
         <p class="mt-3 text-xs text-stone-400">قبل از هر به‌روزرسانی یک نسخه پشتیبان از اطلاعات در پوشه backups ساخته می‌شود و فایل cafe.db دست نمی‌خورد.</p>
     </div>
+
+    @if (Reporter.Default.Enabled)
+    {
+        <div class="card p-5 xl:col-span-2">
+            <h3 class="mb-4 font-bold">ارسال بازخورد</h3>
+            <label class="lbl" for="feedback">نظر، مشکل یا پیشنهاد</label>
+            <textarea id="feedback" class="inp" rows="4" maxlength="4000" @bind="feedback" @bind:event="oninput"></textarea>
+            <label class="lbl mt-3" for="contact">راه تماس، اگر پاسخ می‌خواهید (اختیاری)</label>
+            <input id="contact" class="inp" maxlength="200" @bind="contact" />
+            <button class="btn btn-secondary mt-3" disabled="@(sending || string.IsNullOrWhiteSpace(feedback))" @onclick="SendFeedback">@(sending ? "در حال ارسال…" : "ارسال")</button>
+            <p class="mt-3 text-xs text-stone-400">این برنامه نام دستگاه، یک کد دستگاه، نسخه برنامه و زمان آخرین استفاده را برای سازنده می‌فرستد. اگر برنامه از کار بیفتد، یک گزارش فنی خطا هم ارسال می‌شود. اطلاعات خود شما ارسال نمی‌شود.</p>
+        </div>
+    }
 </div>
 
 <Modal Open="coupon != null" OnClose="() => coupon = null">
@@ -177,6 +192,16 @@
             s.SmsBirthdayAuto = f.SmsBirthdayAuto; s.SmsBirthdayText = f.SmsBirthdayText;
         });
         Ses.Toast("تنظیمات ذخیره شد");
+    }
+
+    string feedback = "", contact = "";
+    bool sending;
+    async Task SendFeedback()
+    {
+        sending = true;
+        var sent = await Reporter.Default.SendFeedback(feedback, contact);
+        (sending, feedback) = (false, "");
+        Ses.Toast(sent ? "ارسال شد. سپاس از شما." : "وقتی به اینترنت وصل شوید ارسال می‌شود.", sent ? "ok" : "info");
     }
 
     string testTo = "";

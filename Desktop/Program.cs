@@ -76,6 +76,8 @@ public static class Program
         try
         {
             host = CafeHost.Build(a, s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, ErrorLogProvider>());
+            if (host.Services.GetRequiredService<Updater>().InstallDownloaded()) return 0;
+            if (!CafeHost.IsDev) Reporter.Default.Start();
             host.StartAsync().GetAwaiter().GetResult();
         }
         catch (Exception e)
@@ -132,6 +134,7 @@ public static class Program
 
     static void Crash(Exception e)
     {
+        Reporter.Default.SaveCrash(e, "window");
         try
         {
             Directory.CreateDirectory(DataDir);

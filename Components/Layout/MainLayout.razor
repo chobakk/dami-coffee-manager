@@ -8,6 +8,16 @@
 @inject IServiceProvider Sp
 @inject Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage.ProtectedSessionStorage Store
 
+@if (blocked)
+{
+    <div class="grid h-full place-items-center bg-espresso-900 p-6 text-center text-white">
+        <div>
+            <h1 class="text-xl font-extrabold">این دستگاه توسط سازنده مسدود شده است.</h1>
+            <p class="mt-3 text-sm text-stone-400">کد دستگاه: <span dir="ltr">@Reporter.Default.Device[..8]</span></p>
+        </div>
+    </div>
+    return;
+}
 @if (IsPublic)
 {
     @Body
@@ -94,12 +104,15 @@ else
     </div>
 }
 <Toasts />
-@if (!IsPublic) { <UpdatePrompt ForAdmin="@(Ses.Me?.Role == Role.Admin)" /> }
+@if (!IsPublic) { <UpdatePrompt ForAdmin="@(Ses.Me?.Role == Role.Admin)" /> <ManagerPrompt ForAdmin="@(Ses.Me?.Role == Role.Admin)" AtStart="@(ready && !S.NeedsSetup && (Ses.Me is null || Path == "dashboard"))" /> }
 <PrintArea />
 <div id="blazor-error-ui" data-nosnippet>خطایی رخ داد. <a href="" class="reload font-bold">بارگذاری دوباره</a><span class="dismiss">✕</span></div>
 
 @code {
     bool menuOpen, dark, ready, checking;
+
+    // a block shows at the start, on the lock screen or with the next change of page, so a half-made order is not lost
+    bool blocked = Reporter.Default.State.Blocked;
 
     void ShowUpdate() { if (Updater.CanSelfUpdate) Up.Remind(); else Nav.NavigateTo("settings"); }
 
@@ -128,10 +141,10 @@ else
     protected override void OnInitialized()
     {
         dark = S.Settings.Dark;
-        S.Changed += Refresh; Ses.Changed += Refresh; Up.Changed += Refresh; Nav.LocationChanged += OnLoc;
+        S.Changed += Refresh; Ses.Changed += Refresh; Up.Changed += Refresh; Reporter.Default.Changed += Refresh; Nav.LocationChanged += OnLoc;
     }
-    void OnLoc(object? s, LocationChangedEventArgs e) => Refresh();
-    void Refresh() => _ = InvokeAsync(() => { Guard(); StateHasChanged(); });
+    void OnLoc(object? s, LocationChangedEventArgs e) { blocked = Reporter.Default.State.Blocked; Refresh(); }
+    void Refresh() => _ = InvokeAsync(() => { blocked = Reporter.Default.State.Blocked && (blocked || ready && Ses.Me is null && !IsPublic && !S.NeedsSetup); Guard(); StateHasChanged(); });
 
     protected override void OnParametersSet() => Guard();
 
@@ -186,5 +199,5 @@ else
 
     async Task ToggleTheme() { dark = !dark; await JS.InvokeVoidAsync("cafe.theme", dark); }
 
-    public void Dispose() { S.Changed -= Refresh; Ses.Changed -= Refresh; Up.Changed -= Refresh; Nav.LocationChanged -= OnLoc; }
+    public void Dispose() { S.Changed -= Refresh; Ses.Changed -= Refresh; Up.Changed -= Refresh; Reporter.Default.Changed -= Refresh; Nav.LocationChanged -= OnLoc; }
 }
